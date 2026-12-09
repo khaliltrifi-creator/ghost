@@ -8,8 +8,16 @@ interface MediaModel { id: string; name: string }
 interface MediaProvider { id: string; name: string; ready: boolean; models: MediaModel[] }
 type Catalog = { image: MediaProvider[]; video: MediaProvider[] }
 
-let catalog: Promise<Catalog> | undefined
-const loadCatalog = () => (catalog ??= hub.rest<Catalog>('/api/workflows/media-models').catch((e) => { catalog = undefined; throw e }))
+// Read again after a minute, so a key Owner just added shows its models without restarting the app.
+const CATALOG_MS = 60_000
+let catalog: { at: number; data: Promise<Catalog> } | undefined
+const loadCatalog = () => {
+  if (!catalog || Date.now() - catalog.at > CATALOG_MS) {
+    const data = hub.rest<Catalog>('/api/workflows/media-models').catch((e) => { catalog = undefined; throw e })
+    catalog = { at: Date.now(), data }
+  }
+  return catalog.data
+}
 
 const ASPECTS = ['1:1', '16:9', '9:16', '4:3', '3:4']
 const SECONDS = ['4', '5', '6', '8', '10']

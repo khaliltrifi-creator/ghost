@@ -21,9 +21,9 @@ STEP_HELP = (
     "prompt {text}: fixed text for the next step; "
     "asset {items: one per line, a full file or folder path on this computer or an https link; note: what they are for}: "
     "pictures, videos, files, folders or links handed to the next step (Owner can also add files from the app); "
-    "image {prompt, provider: e.g. 'openai-codex' (ChatGPT sign-in) or 'openrouter', aspect: '1:1'|'16:9'|'9:16'}: "
+    "image {prompt, provider and model: a ready one from workflow_media_models, aspect: '1:1'|'16:9'|'9:16'}: "
     "a picture from an image model, starting from any pictures the step before passed on; "
-    "video {prompt, provider: e.g. 'openrouter', aspect: '16:9', duration: seconds}: a short clip, a picture before it is the first frame; "
+    "video {prompt, provider and model: a ready one from workflow_media_models, aspect: '16:9', duration: seconds}: a short clip, a picture before it is the first frame; "
     "agent {bot: profile name of a bot, task}: that bot does the task with its tools; "
     "llm {prompt}: one model answer with no tools; "
     "condition {rule}: a yes/no question, its links carry branch 'yes' or 'no'; "
@@ -152,6 +152,18 @@ def workflow_run(args: dict, **_: Any) -> str:
         return _fail(exc)
 
 
+def workflow_media_models(args: dict | None = None, **_: Any) -> str:
+    """The image and video models Hermes can reach right now, so a key Owner adds later is picked up at once."""
+    try:
+        data = _call("/api/workflows/media-models?fresh=1")
+        return _ok({kind: {"ready": [{"provider": p["id"], "name": p["name"], "models": [m["id"] for m in p["models"]][:12]}
+                                     for p in rows if p["ready"]],
+                           "needs_a_key": [p["id"] for p in rows if not p["ready"]]}
+                    for kind, rows in data.items() if isinstance(rows, list)})
+    except Exception as exc:  # noqa: BLE001
+        return _fail(exc)
+
+
 def _available() -> bool:
     return (HERE / "hub.json").is_file()
 
@@ -177,6 +189,10 @@ TOOLS = {
                        "links": {"type": "array", "items": _LINK,
                                  "description": "Arrows between step ids. Leave out to chain the steps in order."}},
                       ["name", "steps"]),
+    "workflow_media_models": (workflow_media_models,
+                              "Which image and video models are ready to use in workflow image and video steps, and "
+                              "which still need a key. Check it before adding an image or video step, and use a ready "
+                              "provider id (and optionally one of its models) in the step's fields.", {}, []),
     "workflow_run": (workflow_run, "Run a workflow now, by id or name, whether it is on or paused.",
                      {"id": {"type": "string"}}, ["id"]),
 }

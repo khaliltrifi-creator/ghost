@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, History, LayoutGrid, Pause, Play, Plus, Square, Trash2 } from 'lucide-react'
 import { hub, type HubMessage } from '../../lib/hub'
 import { useGroove } from '../../lib/store'
-import { kindInfo, TEMPLATES, type WfRun, type Workflow } from '../../lib/workflows'
+import { blank, kindInfo, type WfRun, type Workflow } from '../../lib/workflows'
 import { HistoryPanel } from './HistoryPanel'
 import { WorkflowBoard } from './WorkflowBoard'
 import '../../styles/workflows.css'
@@ -25,8 +25,6 @@ function Preview({ workflow }: { workflow: Workflow }) {
 function StartPage({ workflows, runs, onOpen, onCreate }: {
   workflows: Workflow[]; runs: Record<string, WfRun[]>; onOpen: (id: string) => void; onCreate: (wf: Workflow) => void
 }) {
-  const bots = useGroove((s) => s.bots)
-  const main = (bots.find((b) => b.home) ?? bots.find((b) => b.profile === 'default') ?? bots[0])?.profile ?? 'default'
   return (
     <div className="wf-start scroll">
       {workflows.length > 0 && <>
@@ -44,24 +42,18 @@ function StartPage({ workflows, runs, onOpen, onCreate }: {
           })}
         </div>
       </>}
-      <h2>Start from a template</h2>
+      {workflows.length === 0 && <p className="wf-note wf-start-empty">No workflows yet. Make one here, or ask a bot in its chat.</p>}
       <div className="wf-grid">
-        {TEMPLATES.map((t) => {
-          const sample = t.build(main)
-          return (
-            <button key={t.name} className="wf-tile" onClick={() => onCreate(t.build(main))}>
-              {t.blurb ? <Preview workflow={sample} /> : <div className="wf-preview blank"><Plus size={18} /></div>}
-              <b>{t.name}</b>
-              {t.blurb && <small>{t.blurb}</small>}
-            </button>
-          )
-        })}
+        <button className="wf-tile" onClick={() => onCreate(blank())}>
+          <div className="wf-preview blank"><Plus size={18} /></div>
+          <b>New workflow</b>
+        </button>
       </div>
     </div>
   )
 }
 
-function Switcher({ workflows, current, onOpen, onHome }: { workflows: Workflow[]; current?: Workflow; onOpen: (id: string) => void; onHome: () => void }) {
+function Switcher({ workflows, current, onOpen, onNew }: { workflows: Workflow[]; current?: Workflow; onOpen: (id: string) => void; onNew: () => void }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="wf-switcher">
@@ -71,7 +63,7 @@ function Switcher({ workflows, current, onOpen, onHome }: { workflows: Workflow[
       {open && <>
         <div className="menu-scrim" onClick={() => setOpen(false)} />
         <div className="menu wf-switch-menu">
-          <button className="menu-item" onClick={() => { onHome(); setOpen(false) }}><Plus size={14} /> New from a template</button>
+          <button className="menu-item" onClick={() => { onNew(); setOpen(false) }}><Plus size={14} /> New workflow</button>
           {workflows.map((w) => (
             <button key={w.id} className={`menu-item${w.id === current?.id ? ' on' : ''}`} onClick={() => { onOpen(w.id); setOpen(false) }}>
               <span className={`wf-dot${w.active ? ' on' : ''}`} /> {w.name}
@@ -197,7 +189,7 @@ export default function WorkflowsPage() {
   return (
     <div className="wf-page">
       <header className="wf-top drag" data-tauri-drag-region>
-        <Switcher workflows={workflows} current={current} onOpen={setOpenId} onHome={() => setOpenId(undefined)} />
+        <Switcher workflows={workflows} current={current} onOpen={setOpenId} onNew={() => create(blank())} />
         {current && <>
           <input className="wf-name no-drag" value={current.name} aria-label="Workflow name" maxLength={80}
             onChange={(e) => update({ ...current, name: e.target.value })} />

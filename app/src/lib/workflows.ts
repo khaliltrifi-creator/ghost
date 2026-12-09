@@ -181,44 +181,6 @@ export function blank(name = 'Untitled workflow'): Workflow {
   return { id: uid(), name, active: false, nodes: [{ ...newNode('trigger', 0, 0) }], edges: [] }
 }
 
-interface Template { name: string; blurb: string; build: (bot: string) => Workflow }
-
-function chain(name: string, steps: { kind: NodeKind; fields?: Record<string, string> }[]): Workflow {
-  const nodes = steps.map((s, i) => ({ ...newNode(s.kind, i * (NODE_W + GAP_X), 0), fields: { ...kindInfo(s.kind).fields, ...s.fields } }))
-  const edges = nodes.slice(1).map((n, i) => ({ id: uid(), from: nodes[i].id, to: n.id }))
-  return { id: uid(), name, active: false, nodes, edges }
-}
-
-/** The start page's templates. `bot` is the main bot, so the agent steps work at once. */
-export const TEMPLATES: readonly Template[] = [
-  { name: 'Morning brief', blurb: 'Every morning at 08:00, get 5 lines of news on your topics.', build: (bot) => chain('Morning brief', [
-    { kind: 'trigger', fields: { trigger: 'schedule', every: 'day', time: '08:00' } },
-    { kind: 'prompt', fields: { text: 'My topics: AI, football, the stock market.' } },
-    { kind: 'agent', fields: { bot, task: 'Search the web for today\'s news on these topics and write 5 short lines.\n\n{{input}}' } },
-    { kind: 'output', fields: { target: 'notify' } }]) },
-  { name: 'Weekly report', blurb: 'Every Friday at 16:00, sum up the week. You approve it before it is saved.', build: (bot) => chain('Weekly report', [
-    { kind: 'trigger', fields: { trigger: 'schedule', every: 'week', day: 'fri', time: '16:00' } },
-    { kind: 'agent', fields: { bot, task: 'Write a short report of what we worked on this week.' } },
-    { kind: 'approval', fields: { question: 'Save this report?' } },
-    { kind: 'output', fields: { target: 'file' } }]) },
-  { name: 'Price watch', blurb: 'Every morning at 09:00, check a price. Get a notification when it is below your limit.', build: (bot) => {
-    const wf = chain('Price watch', [
-      { kind: 'trigger', fields: { trigger: 'schedule', every: 'day', time: '09:00' } },
-      { kind: 'agent', fields: { bot, task: 'Find the current price of the product at this link: <paste the link>' } },
-      { kind: 'condition', fields: { rule: 'Is the price below 100?' } }])
-    const out = newNode('output', 3 * (NODE_W + GAP_X), 0)
-    const cond = wf.nodes[2]
-    return { ...wf, nodes: [...wf.nodes, out], edges: [...wf.edges, { id: uid(), from: cond.id, to: out.id, branch: 'yes' }] }
-  } },
-  { name: 'Ask the team', blurb: 'Write one idea. A bot researches it and another model sums it up.', build: (bot) => chain('Ask the team', [
-    { kind: 'trigger' },
-    { kind: 'prompt', fields: { text: 'Write your idea here.' } },
-    { kind: 'agent', fields: { bot, task: 'Research this idea and list what is good and bad about it.\n\n{{input}}' } },
-    { kind: 'llm', fields: { prompt: 'Sum this up in 3 lines.' } },
-    { kind: 'output', fields: { target: 'notify' } }]) },
-  { name: 'Blank canvas', blurb: '', build: () => blank() },
-]
-
 /** The attachments step keeps one item per line: "upload:<id>:<name>" for a file sent from the app, a link, or a path. */
 export function attachItems(f: Record<string, string>): string[] {
   return (f.items ?? '').split('\n').map((x) => x.trim()).filter(Boolean)

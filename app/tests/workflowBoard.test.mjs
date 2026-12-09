@@ -66,16 +66,6 @@ test('trigger words match the hub', () => {
   assert.equal(wf.triggerWords({ trigger: 'schedule', every: 'day', time: '08:00' }), 'Every day at 08:00')
 })
 
-test('every template starts with a trigger and its arrows point at its own steps', () => {
-  for (const t of wf.TEMPLATES) {
-    const built = t.build('dana')
-    assert.equal(built.nodes[0].kind, 'trigger', t.name)
-    const ids = new Set(built.nodes.map((n) => n.id))
-    for (const e of built.edges) assert.ok(ids.has(e.from) && ids.has(e.to), t.name)
-    for (const n of built.nodes.filter((n) => n.kind === 'agent')) assert.equal(n.fields.bot, 'dana')
-  }
-})
-
 test('attachments read as names and types', () => {
   assert.deepEqual(wf.attachLabel('upload:ab12:holiday.JPG'), { name: 'holiday.JPG', type: 'image' })
   assert.deepEqual(wf.attachLabel('/Users/me/Movies/clip.mov'), { name: 'clip.mov', type: 'video' })

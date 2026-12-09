@@ -129,14 +129,13 @@ test("an asking bot that answered [SILENT] still shows the teammate's answer onc
 })
 
 
-test('the opening progress and subsequent update stay visible between tool groups', () => {
+test('the bot\'s progress lines go inside one steps row, the answer stays a bubble (Owner 9 Dec 2026)', () => {
   const progress = { id: 'opening', kind: 'assistant', text: 'I’ll check.', interim: true }
   const followup = { ...progress, id: 'progress', text: 'I found the manual.' }
   const tool = { id: 'one', kind: 'tool', callId: 'one', name: 'search_files', status: 'done' }
   const final = { id: 'final', kind: 'assistant', text: 'Here is the answer.' }
   const rows = groupSteps([progress, tool, followup, { ...tool, id: 'two', callId: 'two' }, final])
-  assert.deepEqual(rows.map((r) => r.kind), ['assistant', 'tools', 'assistant', 'tools', 'assistant'])
-  assert.equal(rows[0], progress)
-  assert.equal(rows[2], followup)
-  assert.equal(rows[4], final)
+  assert.deepEqual(rows.map((r) => r.kind), ['tools', 'assistant'])
+  assert.deepEqual(rows[0].tools.map((t) => t.name === '__note' ? t.label : t.id), ['I’ll check.', 'one', 'I found the manual.', 'two'])
+  assert.equal(rows[1], final)
 })

@@ -888,7 +888,14 @@ svg.look-body {
 .msg-files:has(.page-card) > div { width: 100%; }
 
 
-.tool-line.note { color: var(--text-2); font-size: var(--fs-sm); padding-left: 22px; line-height: 1.45; }
+.tool-line.note { color: var(--text-2); font-style: italic; }
+/* Steps as OpenBot lists them (behaviour only, 9 Dec 2026): an icon per line, plain text, the bot's notes in italics. */
+.tools-body { padding: 2px 0 4px; }
+.tools-body .tool-line { align-items: flex-start; gap: 9px; padding: 4px 4px 4px 6px; line-height: 1.45; font-size: var(--fs-sm); }
+.tools-body .tool-icon { flex: none; width: 16px; height: 20px; display: grid; place-items: center; color: var(--text-3); }
+.tools-body .tool-line.error .tool-icon { color: var(--danger); }
+.tools-body .tool-line.running { color: var(--text); }
+.tools-body .tool-name { font-family: inherit; color: inherit; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 
 /* Shortcut card (24 Nov 2026): the Shortcuts app's gradient tile, name, and one Run button. */
@@ -922,3 +929,7 @@ svg.look-body {
 .rich-card-row:hover .card-reply,
 .rich-card-row:focus-within .card-reply { opacity: 1; }
 .file-reply-row .card-reply:hover { background: var(--surface-2); color: var(--text); }
+
+/* A source after a fact ("… open 10:00–17:00 (liveriga.com)"): a small muted pill with the site's icon. */
+a.link.source { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border-radius: 999px; font-size: 0.82em; line-height: 1.7; text-decoration: none; color: var(--text-2); background: color-mix(in srgb, var(--text) 8%, transparent); vertical-align: 1px; }
+a.link.source:hover { color: var(--text); background: color-mix(in srgb, var(--text) 14%, transparent); }

@@ -6,7 +6,7 @@
 import { withoutCiteTokens } from './citations'
 import type { HermesEvent } from './hub'
 import type { AssistantItem, Attachment, ChatState, ComputerItem, Item, MetaItem, RelayDelivery, ReplyRef, ToolItem, UserItem } from '../types'
-import { baseName, fileKind, mimeOf, uploadRef } from './files'
+import { baseName, fileKind, mimeOf, uploadRef, withoutFileLines } from './files'
 import { standaloneLink } from './links'
 import { approvalStep } from './approvals'
 
@@ -563,11 +563,14 @@ export function activityFor(name: string, args: any, botName?: (profile: string)
   if (/memory|recall|remember/.test(n)) return /save|write|add|store/.test(n) ? 'Saving to memory' : 'Checking memory'
   if (/session_search|history/.test(n)) return 'Looking through past chats'
   if (/cron|routine|schedule/.test(n)) return 'Setting up a routine'
-  if (/skill/.test(n)) return 'Using a skill'
-  if (/terminal|shell|exec|command|process/.test(n)) return 'Running a command'
+  if (/skill/.test(n)) return typeof args?.name === 'string' && args.name ? `Using the ${args.name.replace(/[-_]/g, ' ').slice(0, 40)} skill` : 'Using a skill'
+  // Name the program or file, so a run of steps says what each one did ("Running python3", "Writing riga.page.tsx").
+  const file = String(args?.path ?? args?.file_path ?? args?.filename ?? '').split(/[\\/]/).filter(Boolean).at(-1) ?? ''
+  const program = typeof args?.command === 'string' ? args.command.trim().split(/\s+/)[0]?.split('/').at(-1) ?? '' : ''
+  if (/terminal|shell|exec|command|process/.test(n)) return program && /^[\w.+-]{1,24}$/.test(program) ? `Running ${program}` : 'Running a command'
   if (/image|vision|photo/.test(n)) return /generate|create/.test(n) ? 'Making an image' : 'Looking at the image'
-  if (/read|view|open|list|glob|grep|find/.test(n)) return 'Reading files'
-  if (/write|edit|patch|create/.test(n)) return 'Writing files'
+  if (/read|view|open|list|glob|grep|find/.test(n)) return file ? `Reading ${file.slice(0, 60)}` : /grep|find|glob|search/.test(n) ? 'Searching files' : 'Reading files'
+  if (/write|edit|patch|create/.test(n)) return file ? `${/edit|patch/.test(n) ? 'Editing' : 'Writing'} ${file.slice(0, 60)}` : 'Writing files'
   if (/todo|plan/.test(n)) return 'Planning'
   if (/clarify|ask/.test(n)) return 'Preparing a question'
   if (/mail|gmail/.test(n)) return 'Checking email'
@@ -834,7 +837,7 @@ export function humanError(raw: unknown): string {
 }
 
 export function plain(text: string): string {
-  return withoutCiteTokens(text)
+  return withoutFileLines(withoutCiteTokens(text))
     .replace(/^\s*\[SILENT\]\s*$/i, '')
     .replace(/```choices[\s\S]*?(```|$)/g, ' ')
     // a card block reads as what it shows: "Burj Khalifa", "Good News · Mac Miller"
@@ -1146,22 +1149,30 @@ export function foldRelays(items: Item[], busy = false): Item[] {
 /** A collapsed "N steps" row for consecutive tool calls. */
 export interface StepGroup { kind: 'tools'; id: string; tools: ToolItem[] }
 
-/** Keep progress and results in chat order, with tool-only groups between them. */
+/** A bot's "what I'm doing" line between steps. Like OpenBot (behaviour only), it goes inside the steps list
+ *  as a line of its own instead of a chat bubble (Owner 9 Dec 2026: "mine sends messages, it shouldn't"). */
+function noteOf(it: Item): ToolItem | undefined {
+  if (it.kind !== 'assistant' || !it.interim || it.image || !it.text.trim()) return undefined
+  return { id: it.id, kind: 'tool', callId: it.id, name: '__note', args: {}, label: it.text.trim(), status: 'done', ts: it.ts }
+}
+
+/** Keep the replies in chat order; each run of steps and the bot's lines between them becomes one steps row. */
 export function groupSteps<T extends Item>(items: T[]): (T | StepGroup)[] {
   const out: (T | StepGroup)[] = []
   let group: StepGroup | undefined
   for (const it of items) {
-    if (it.kind !== 'tool') {
+    const step: ToolItem | undefined = it.kind === 'tool' ? (it as Item as ToolItem) : noteOf(it)
+    if (!step) {
       out.push(it)
       group = undefined
       continue
     }
-    if (it.name === 'message_agent' || /cron/i.test(it.name)) continue
+    if (step.name === 'message_agent' || /cron/i.test(step.name)) continue
     if (!group) {
       group = { kind: 'tools', id: `g${it.id}`, tools: [] }
       out.push(group)
     }
-    group.tools.push(it)
+    group.tools.push(step)
   }
   return out
 }

@@ -650,6 +650,13 @@ ASK_NOTE = ("[Groove questions: When you need an answer or a choice from the use
             "with questions the user has to spot in the text.]")
 ASK_MIN_WORDS = 4
 
+# Owner, 9 Dec 2026, comparing with OpenBot: answers should lead with a bold summary, cite sources as links, and
+# leave out file paths and failed self-checks (the app shows pages and files as cards and the steps on their own).
+ANSWER_NOTE = ("[Groove answers: Start your final reply with one bold line that sums it up. After a fact you found "
+               "online, link the page you read, written as the site's name, like ([liveriga.com](https://...)). Never "
+               "write cite or turn markers, never paste file paths, and don't mention checks that failed unless the "
+               "user has to act. Don't narrate your steps in the reply: the app already shows them.]")
+
 
 MEMORY_REQUEST = re.compile(r"^(?:please\s+)?(?:remember\b|save\b[^\n]{0,40}\bmemory\b)", re.I)
 
@@ -675,6 +682,7 @@ def turn_notes(profile: str, text: str, bots: list[dict], skills: list[dict], co
         notes.append(SHARE_NOTE)
     if len(text.split()) >= ASK_MIN_WORDS:
         notes.append(ASK_NOTE)
+        notes.append(ANSWER_NOTE)
     if conf.get("setup") == "read-only" and (MEMORY_REQUEST.match(text.strip()) or EDIT_BOT.search(text)):
         notes.append(READONLY_NOTE)
     return notes, files

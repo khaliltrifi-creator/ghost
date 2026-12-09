@@ -158,11 +158,16 @@ export const Markdown = memo(function Markdown({ text, streaming }: { text: stri
         if (url.startsWith('bot:') || url.startsWith('handle:') || (key === 'src' && /^(?:[a-z]:[\\/]|data:image\/)/i.test(url))) return url
         return defaultUrlTransform(url)
       }}>
-        {linkHandles(linkBotNames(withMentions(text, names), bots))}
+        {linkHandles(linkBotNames(withMentions(unwrapSources(text), names), bots))}
       </ReactMarkdown>
     </div>
   )
 })
+
+/** "fact. ([site.com](https://…))": the source shows as a pill, so the brackets around it go. */
+function unwrapSources(text: string): string {
+  return text.includes('([') ? text.replace(/\(\s*(\[[^\]\n]{1,80}\]\(https?:\/\/[^)\s]+\))\s*\)/g, '$1') : text
+}
 
 /** Plain text with clickable @bot chips (used for user bubbles, which are not markdown). */
 export function MentionText({ text }: { text: string }) {

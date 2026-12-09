@@ -155,7 +155,7 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
   text lands in the box to send with the arrow (Esc throws a recording away).
 - **Before KHA-79/81 reach a phone (ask khalil first):** they change native code, so `runtimeVersion` (0.1.4) needs a
   bump and a new build; an OTA alone would leave old builds without the paste menu. Then check on a real iPhone.
-- Settings "Opens first" no longer matches the phone (it always opens on Threads now): decide whether to drop the row
-  or make it choose between Threads and the main bot's chat.
+- Settings "Opens first" still picks the main bot (top of Bots, first choice in the start box), but the phone now
+  always opens on Threads, so the label reads wrong: maybe rename it "Main bot" (ask khalil).
 - Phone: a thread's approval card and voice on a real device still need a test with khalil.
 - Approvals and the iPhone on Hermes 1.0 have not had a full test yet.

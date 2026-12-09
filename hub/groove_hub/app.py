@@ -54,6 +54,7 @@ from .hermes import HUB, LINKS, account_usage, complete, link, profile_model, ru
 from .hermes import vault_worker as hermes_vault_worker
 from .vault_worker import same_site
 from . import mcp_repair
+from . import workflows as workflow_store
 from .config import HERMES_AGENT
 
 log = logging.getLogger("groove.hub")
@@ -5308,6 +5309,65 @@ async def _notify_roster() -> list[dict]:
 NOTIFIER = notify.Notifier(HUB, link, _notify_roster)
 
 
+async def _workflow_notify(title: str, body: str) -> None:
+    """A workflow's Output step or approval question: the same devices a bot's reply reaches."""
+    sent = []
+    if notify.DESKTOP and NOTIFIER.store.data.get("desktop", True):
+        with contextlib.suppress(Exception):
+            await notify.desktop_notify("default", title, body)
+            sent.append(notify.DESKTOP)
+    sent += await NOTIFIER.push_all({"title": title, "body": body, "profile": "default", "url": "/?page=workflows",
+                                     "tag": f"groove-wf-{secrets.token_hex(4)}"})
+    sent += await NOTIFIER.ntfy({"title": title, "body": body, "profile": "default"})
+    log.info("workflow note %s -> %s", title[:40], ", ".join(sent) or "none")
+
+
+WORKFLOWS = workflow_store.Workflows(HUB.send, _workflow_notify)
+
+
+@guard
+async def workflows_list(request: Request) -> Response:
+    data = await asyncio.to_thread(workflow_store.listing)
+    return JSONResponse({**data, "live": list(WORKFLOWS.live.values())})
+
+
+@guard
+async def workflows_save(request: Request) -> Response:
+    try:
+        saved = await asyncio.to_thread(workflow_store.save, (await request.json()).get("workflow") or {})
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"workflow": saved})
+
+
+@guard
+async def workflows_delete(request: Request) -> Response:
+    gone = await asyncio.to_thread(workflow_store.delete, str((await request.json()).get("id") or ""))
+    return JSONResponse({"ok": gone})
+
+
+@guard
+async def workflows_run(request: Request) -> Response:
+    body = await request.json()
+    try:
+        WORKFLOWS.start_run(str(body.get("id") or ""), only=body.get("node") or None)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"ok": True})
+
+
+@guard
+async def workflows_answer(request: Request) -> Response:
+    body = await request.json()
+    ok = WORKFLOWS.runner.answer(str(body.get("run") or ""), str(body.get("node") or ""), bool(body.get("approve")))
+    return JSONResponse({"ok": ok})
+
+
+@guard
+async def workflows_stop(request: Request) -> Response:
+    return JSONResponse({"ok": WORKFLOWS.runner.stop(str((await request.json()).get("run") or ""))})
+
+
 async def _approval_alert(profile: str, entry: dict) -> None:
     team = await _notify_roster()
     name = next((r["name"] for r in team if r.get("profile") == profile), profile)
@@ -5867,6 +5927,7 @@ async def lifespan(_app):
         abilities.refresh_hook_file()
     HUB.watchers.append(lambda profile, event: event.get("type") == "message.complete" and NOTIFIER.nudge(profile))
     NOTIFIER.start()
+    WORKFLOWS.start()
 
     HUB.request_watchers.append(APPROVALS.on_request)
     HUB.connect_watchers.append(APPROVALS.resync)
@@ -6076,6 +6137,12 @@ def create_app() -> Starlette:
             Route("/api/providers/key/save", provider_key_save, methods=["POST"]),
             Route("/api/browser-stealth", browser_stealth_view, methods=["GET", "POST"]),
             Route("/api/chat/send", chat_send, methods=["POST"]),
+            Route("/api/workflows", workflows_list),
+            Route("/api/workflows/save", workflows_save, methods=["POST"]),
+            Route("/api/workflows/delete", workflows_delete, methods=["POST"]),
+            Route("/api/workflows/run", workflows_run, methods=["POST"]),
+            Route("/api/workflows/answer", workflows_answer, methods=["POST"]),
+            Route("/api/workflows/stop", workflows_stop, methods=["POST"]),
 Route("/api/interim", interim_view),
                         Route("/api/reactions", reactions_view),
             Route("/api/chat/reads", chat_reads, methods=["GET", "POST"]),

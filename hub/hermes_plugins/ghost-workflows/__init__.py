@@ -104,7 +104,8 @@ def _build(args: dict, before: dict | None) -> dict:
              for l in links if isinstance(l, dict)]
     _layout(nodes, edges)
     return {"id": (before or {}).get("id") or args.get("id"), "name": args.get("name") or (before or {}).get("name"),
-            "active": bool((before or {}).get("active")), "nodes": nodes, "edges": edges}
+            "active": bool((before or {}).get("active")), "lead": (before or {}).get("lead") or "default",
+            "nodes": nodes, "edges": edges}
 
 
 def workflow_list(args: dict | None = None, **_: Any) -> str:
@@ -134,7 +135,7 @@ def workflow_get(args: dict, **_: Any) -> str:
 def workflow_save(args: dict, **_: Any) -> str:
     try:
         before = _find(str(args["id"])) if args.get("id") else None
-        saved = _call("/api/workflows/save", {"workflow": _build(args, before)})["workflow"]
+        saved = _call("/api/workflows/save", {"workflow": _build(args, before), "by": "default"})["workflow"]
         return _ok({"saved": True, "id": saved["id"], "name": saved["name"], "on": saved["active"],
                     "where": "Owner can open it in the Ghost Bot app, on the Workflows page."
                              + ("" if saved["active"] else " It is paused: Owner turns it on there.")})
@@ -147,7 +148,8 @@ def workflow_run(args: dict, **_: Any) -> str:
         wf = _find(str(args.get("id") or ""))
         run = _call("/api/workflows/run", {"id": wf["id"]})
         return _ok({"started": True, "workflow": wf["name"], "run": run.get("run", {}).get("id") if isinstance(run.get("run"), dict) else run.get("run"),
-                    "note": "It runs in the background; Owner sees each step on the Workflows page."})
+                    "note": "It runs in the background; Owner sees each step on the Workflows page. When it ends you get its "
+                            "report in this chat: then tell Owner the result. Don't wait or check on it."})
     except Exception as exc:  # noqa: BLE001
         return _fail(exc)
 

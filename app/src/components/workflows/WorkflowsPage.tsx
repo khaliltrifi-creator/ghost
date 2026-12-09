@@ -2,10 +2,11 @@
  *  workflow with its name, On/Paused switch, Run workflow and the run's live progress. Saved on the hub as you edit;
  *  undo with ⌘Z. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, LayoutGrid, Pause, Play, Plus, Square, Trash2 } from 'lucide-react'
+import { ChevronDown, History, LayoutGrid, Pause, Play, Plus, Square, Trash2 } from 'lucide-react'
 import { hub, type HubMessage } from '../../lib/hub'
 import { useGroove } from '../../lib/store'
 import { kindInfo, TEMPLATES, type WfRun, type Workflow } from '../../lib/workflows'
+import { HistoryPanel } from './HistoryPanel'
 import { WorkflowBoard } from './WorkflowBoard'
 import '../../styles/workflows.css'
 
@@ -112,7 +113,7 @@ export default function WorkflowsPage() {
       if (run.state === 'running') setLive((l) => ({ ...l, [run.workflow]: run }))
       else {
         setLive((l) => { const { [run.workflow]: _gone, ...rest } = l; return rest })
-        setRuns((r) => ({ ...r, [run.workflow]: [run, ...(r[run.workflow] ?? []).filter((x) => x.id !== run.id)].slice(0, 10) }))
+        setRuns((r) => ({ ...r, [run.workflow]: [run, ...(r[run.workflow] ?? []).filter((x) => x.id !== run.id)].slice(0, 30) }))
       }
     })
   }, [])
@@ -176,7 +177,20 @@ export default function WorkflowsPage() {
       await hub.rest('/api/workflows/run', { id: current.id, node })
     } catch (e) { say(`Not started: ${(e as Error).message}`) }
   }
-  const run = current ? live[current.id] ?? runs[current.id]?.[0] : undefined
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [shownRun, setShownRun] = useState<string>()
+  useEffect(() => setShownRun(undefined), [openId])
+  const picked = shownRun ? runs[current?.id ?? '']?.find((r) => r.id === shownRun) : undefined
+  const run = current ? live[current.id] ?? picked ?? runs[current.id]?.[0] : undefined
+  const botName = (p: string) => bots.find((b) => b.profile === p)?.name ?? p
+  const restore = (version: Workflow) => {
+    if (!current) return
+    const back = { ...current, name: version.name, nodes: version.nodes, edges: version.edges, lead: version.lead }
+    update(back)
+    window.clearTimeout(timers.current.get(current.id))
+    timers.current.delete(current.id)
+    hub.rest('/api/workflows/save', { workflow: back, by: 'restore' }).catch((e: Error) => say(`Not restored: ${e.message}`))
+  }
   const running = !!(current && live[current.id])
   const botList = useMemo(() => bots.filter((b) => !b.hidden).map((b) => ({ profile: b.profile, name: b.name })), [bots])
 
@@ -192,6 +206,8 @@ export default function WorkflowsPage() {
               title={current.active ? 'Scheduled runs are on. Click to pause.' : 'Paused: only runs by hand. Click to turn on.'}>
               {current.active ? <><Play size={13} /> On</> : <><Pause size={13} /> Paused</>}
             </button>
+            <button className={`icon-btn${historyOpen ? ' on' : ''}`} onClick={() => setHistoryOpen(!historyOpen)} aria-label="History" title="Outputs and versions">
+              <History size={15} /></button>
             <button className="icon-btn" onClick={remove} aria-label="Delete workflow"><Trash2 size={15} /></button>
             {running && run
               ? <button className="pill-btn" onClick={() => hub.rest('/api/workflows/stop', { run: run.id })}><Square size={13} /> Stop</button>
@@ -201,9 +217,13 @@ export default function WorkflowsPage() {
       </header>
       {error && <div className="empty-note">{error}</div>}
       {current ? (
-        <WorkflowBoard workflow={current} run={run} running={running} bots={botList} onChange={update}
-          onRunStep={(node) => void runNow(node)}
-          onAnswer={(node, approve) => run && void hub.rest('/api/workflows/answer', { run: run.id, node, approve })} />
+        <div className="wf-main">
+          <WorkflowBoard workflow={current} run={run} running={running} bots={botList} onChange={update}
+            onRunStep={(node) => void runNow(node)}
+            onAnswer={(node, approve) => run && void hub.rest('/api/workflows/answer', { run: run.id, node, approve })} />
+          {historyOpen && <HistoryPanel workflow={current} runs={runs[current.id] ?? []} shownRun={run?.id} botName={botName}
+            onShowRun={setShownRun} onRestore={restore} onClose={() => setHistoryOpen(false)} />}
+        </div>
       ) : !error && <StartPage workflows={workflows} runs={runs} onOpen={setOpenId} onCreate={create} />}
     </div>
   )

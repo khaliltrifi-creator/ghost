@@ -249,3 +249,20 @@ test('wide canvas: floating bots fill even rows and never overlap', () => {
     assert.ok(last * 2 >= cols || n <= cols, `${n} bots: last row ${last} of ${cols}`)
   }
 })
+
+test('a workflow report shows as hand-offs and the bot\'s own words; its own steps stay out', () => {
+  const report = 'Message from ⚙ Workflow (@workflow): The workflow “MMA” finished.\n[[ghost-workflow {"run":"r","workflow":"w","name":"MMA","state":"done","steps":[{"bot":"connor-mcgregor","state":"done","id":"r-c","reply":"ten names"},{"bot":"charles-oliveira","state":"done","id":"r-o","reply":"five names"}]}]]\n\nResult:\nfive names'
+  const rows = [
+    { role: 'user', display_kind: 'internal_notification', content: 'Message from ⚙ Workflow (@workflow): Say hi.\n\n[Ghost Bot workflow step: ...]', timestamp: 1 },
+    { role: 'assistant', content: 'hi (step answer)', timestamp: 2 },
+    { role: 'user', display_kind: 'internal_notification', content: report, timestamp: 3 },
+    { role: 'assistant', content: 'Connor and Charles picked these five.', timestamp: 4 },
+  ]
+  const items = itemsFromHistory(rows).filter((i) => !(i.kind === 'meta' && i.variant === 'time') && i.kind !== 'incoming')
+  assert.deepEqual(items.map((i) => i.kind === 'meta' ? `${i.variant}:${(i.bots ?? []).join() || i.text}` : `${i.kind}:${i.text}`), [
+    'notice:Ran workflow “MMA”',
+    'messaged:connor-mcgregor', 'message-from:connor-mcgregor',
+    'messaged:charles-oliveira', 'message-from:charles-oliveira',
+    'assistant:Connor and Charles picked these five.',
+  ])
+})

@@ -10,7 +10,7 @@ export type Branch = 'yes' | 'no'
 
 export interface WfNode { id: string; kind: NodeKind; x: number; y: number; fields: Record<string, string> }
 export interface WfEdge { id: string; from: string; to: string; branch?: Branch }
-export interface Workflow { id: string; name: string; active: boolean; nodes: WfNode[]; edges: WfEdge[]; updated?: number }
+export interface Workflow { id: string; name: string; active: boolean; nodes: WfNode[]; edges: WfEdge[]; updated?: number; lead?: string }
 
 export type AttachType = 'image' | 'video' | 'audio' | 'file' | 'folder' | 'link'
 export interface Attachment { ref: string; name: string; type: AttachType; missing?: boolean }

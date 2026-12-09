@@ -40,7 +40,7 @@ ANSWER_LIMIT = 20000  # a step's answer kept in the run and passed on
 
 @dataclass
 class Deps:
-    ask_bot: Callable[[str, str], Awaitable[str]]
+    ask_bot: Callable[[str, str, str], Awaitable[str]]  # (bot, task, lead bot that hands it over)
     think: Callable[[str], Awaitable[str]]
     notify: Callable[[str, str], Awaitable[None]]
     changed: Callable[[dict], None]
@@ -88,7 +88,10 @@ def clean(workflow: dict) -> dict:
             out["branch"] = raw["branch"]
         kept_edges.append(out)
     name = str(workflow.get("name") or "").strip()[:MAX_NAME] or "Untitled workflow"
-    return {"id": str(workflow.get("id") or _id())[:40], "name": name, "active": bool(workflow.get("active")),
+    lead = str(workflow.get("lead") or "default")
+    if not re.fullmatch(r"[\w.-]{1,64}", lead):
+        raise ValueError("The workflow's lead bot isn't a bot.")
+    return {"id": str(workflow.get("id") or _id())[:40], "name": name, "active": bool(workflow.get("active")), "lead": lead,
             "nodes": kept_nodes, "edges": kept_edges}
 
 
@@ -159,7 +162,7 @@ class Runner:
         loops = _loops(list(nodes.values()), live)
         edges = [e for e in live if e["id"] not in loops]
         run = {"id": _id(), "workflow": workflow["id"], "name": workflow["name"], "reason": reason, "state": "running",
-               "started": time.time(), "steps": {}}
+               "started": time.time(), "steps": {}, "lead": workflow.get("lead") or "default", **({"only": only} if only else {})}
         self._runs[run["id"]] = run
         if only:
             if only not in nodes:
@@ -235,7 +238,7 @@ class Runner:
         elif kind == "agent":
             if not f.get("bot"):
                 raise ValueError("Pick a bot for this step.")
-            step["output"] = await self.deps.ask_bot(f["bot"], fill(f.get("task", ""), text))
+            step["output"] = await self.deps.ask_bot(f["bot"], fill(f.get("task", ""), text), run.get("lead") or "default")
             made = self.deps.files_in(step["output"]) if self.deps.files_in else []
             if made:
                 step["files"] = made  # the pictures, videos and files the bot handed over, shown on its step

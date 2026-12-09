@@ -38,7 +38,7 @@ class Fakes:
         self.notes: list[tuple[str, str]] = []
         self.think_answer = think_answer
 
-    async def ask_bot(self, profile: str, task: str) -> str:
+    async def ask_bot(self, profile: str, task: str, lead: str = "default") -> str:
         self.asked.append((profile, task))
         return f"{profile} did it"
 
@@ -115,7 +115,7 @@ def test_an_approval_waits_and_a_decline_stops_what_follows():
 def test_a_failed_step_marks_the_run_failed_and_skips_the_rest():
     fakes = Fakes()
 
-    async def broken(profile: str, task: str) -> str:
+    async def broken(profile: str, task: str, lead: str) -> str:
         raise RuntimeError("That bot has no chat yet")
 
     deps = engine.Deps(ask_bot=broken, think=fakes.think, notify=fakes.notify, changed=lambda run: None)
@@ -204,7 +204,7 @@ def test_attachments_step_passes_each_item_on_its_own_line(tmp_path):
     async def attach(items):
         return [workflows.resolve(i) for i in items]
 
-    async def bot(profile, task):
+    async def bot(profile, task, lead):
         calls["task"] = task
         return f"Done.\n{pic}"
 
@@ -266,3 +266,35 @@ def test_image_step_starts_from_the_pictures_it_gets(tmp_path):
     assert run["state"] == "done", run
     assert seen == {"kind": "image", "prompt": "Make my dog a cartoon", "pictures": [str(pic)], "provider": "openai-codex"}
     assert run["steps"]["i"]["output"] == str(made) and run["steps"]["i"]["files"][0]["type"] == "image"
+
+
+def test_versions_keep_changes_not_moves(tmp_path, monkeypatch):
+    from groove_hub import workflows
+    monkeypatch.setattr(workflows, "FILE", tmp_path / "w.json")
+    monkeypatch.setattr(workflows, "VERSIONS", tmp_path / "v.json")
+    clock = [1000.0]
+    monkeypatch.setattr(workflows.time, "time", lambda: clock[0])
+    wf = {"id": "w", "name": "A", "nodes": [{"id": "t", "kind": "trigger", "x": 0, "y": 0, "fields": {}}], "edges": []}
+    workflows.save(wf)
+    clock[0] += 500
+    workflows.save({**wf, "nodes": [{**wf["nodes"][0], "x": 90}]})  # a move: same version
+    assert len(workflows.versions("w")) == 1 and workflows.versions("w")[0]["workflow"]["nodes"][0]["x"] == 90
+    clock[0] += 500
+    workflows.save({**wf, "name": "B"}, by="bot")
+    clock[0] += 10
+    workflows.save({**wf, "name": "C"}, by="bot")  # the same author soon after: one version
+    rows = workflows.versions("w")
+    assert [r["workflow"]["name"] for r in rows] == ["C", "A"] and rows[0]["by"] == "bot"
+    workflows.delete("w")
+    assert workflows.versions("w") == []
+
+
+def test_a_workflow_from_before_versions_keeps_its_old_self(tmp_path, monkeypatch):
+    from groove_hub import workflows
+    monkeypatch.setattr(workflows, "FILE", tmp_path / "w.json")
+    monkeypatch.setattr(workflows, "VERSIONS", tmp_path / "v.json")
+    wf = {"id": "w", "name": "Old", "nodes": [{"id": "t", "kind": "trigger", "x": 0, "y": 0, "fields": {}}], "edges": []}
+    workflows.save(wf)
+    (tmp_path / "v.json").unlink()  # as if saved before versions existed
+    workflows.save({**wf, "name": "New"})
+    assert [(r["by"], r["workflow"]["name"]) for r in workflows.versions("w")] == [("you", "New"), ("earlier", "Old")]

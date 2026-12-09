@@ -140,3 +140,28 @@
 a.wf-chip-file:hover { color: var(--text); background: var(--surface-2-hover); }
 .kind-image { --wf-c: #f08a5d; }
 .kind-video { --wf-c: #e25d8f; }
+
+/* History panel: outputs and versions (KHA-70) */
+.wf-main { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; }
+.wf-main .wf-board { flex: 1; min-width: 0; }
+.wf-top-actions .icon-btn.on { background: var(--surface); color: var(--text); }
+.wf-history { width: 320px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg-sidebar); }
+.wf-hist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 8px 12px; border-bottom: 1px solid var(--line); }
+.wf-hist-tabs { display: flex; gap: 2px; padding: 2px; border-radius: var(--r-full); background: var(--surface); }
+.wf-hist-tabs button { padding: 5px 12px; border-radius: var(--r-full); color: var(--text-3); font-size: 12.5px; }
+.wf-hist-tabs button.on { background: var(--surface-2); color: var(--text); }
+.wf-hist-body { flex: 1; overflow: auto; padding: 8px; }
+.wf-hist-empty { padding: 16px 8px; }
+.wf-hist-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wf-hist-list li { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.wf-hist-list li.on { border-color: var(--action-blue); }
+.wf-hist-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: start; color: var(--text); }
+.wf-hist-state { font-weight: 600; font-size: 12.5px; }
+.wf-hist-state.state-done { color: var(--success); }
+.wf-hist-state.state-failed { color: var(--danger); }
+.wf-hist-state.state-declined, .wf-hist-state.state-stopped { color: var(--warn); }
+.wf-hist-when, .wf-hist-by { color: var(--text-3); font-size: 12px; }
+.wf-hist-text { margin: 0; max-height: 96px; overflow: hidden; color: var(--text-2); font-size: 12px; line-height: 1.45; white-space: pre-wrap;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.wf-hist-restore { justify-self: start; height: 26px; padding: 0 10px; font-size: 12px; gap: 6px; }
+@media (max-width: 900px) { .wf-history { position: absolute; right: 0; top: 0; bottom: 0; z-index: 40; box-shadow: var(--shadow-pop); } }

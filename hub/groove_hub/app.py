@@ -5334,6 +5334,16 @@ async def _workflow_notify(title: str, body: str) -> None:
     log.info("workflow note %s -> %s", title[:40], ", ".join(sent) or "none")
 
 
+async def _workflow_bot_name(profile: str) -> str:
+    """A bot's name as the app shows it, for the hand-off signature of a workflow step."""
+    seed = load_seed()
+    for row in await roster_rows(include_sessions=False):
+        if row["name"] == profile:
+            return str(_meta_for(row, seed).get("name") or row.get("display_name") or profile.title())
+    return profile.replace("-", " ").title()
+
+
+workflow_store.bot_name = _workflow_bot_name
 WORKFLOWS = workflow_store.Workflows(HUB.send, _workflow_notify)
 
 
@@ -5346,7 +5356,9 @@ async def workflows_list(request: Request) -> Response:
 @guard
 async def workflows_save(request: Request) -> Response:
     try:
-        saved = await asyncio.to_thread(workflow_store.save, (await request.json()).get("workflow") or {})
+        body = await request.json()
+        by = re.sub(r"[^\w .-]", "", str(body.get("by") or "you"))[:40] or "you"
+        saved = await asyncio.to_thread(workflow_store.save, body.get("workflow") or {}, by)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     await HUB.send({"type": "workflows.changed", "id": saved["id"]})  # a bot's save shows up on an open Workflows page
@@ -5364,6 +5376,13 @@ async def workflows_media_models(request: Request) -> Response:
     if "error" not in data:
         _cache["wf-media"] = (time.time(), data)
     return JSONResponse(data)
+
+
+@guard
+async def workflows_versions(request: Request) -> Response:
+    """A workflow's earlier versions, newest first, for the History panel (restoring one is a save)."""
+    rows = await asyncio.to_thread(workflow_store.versions, request.query_params.get("id") or "")
+    return JSONResponse({"versions": rows})
 
 
 @guard
@@ -6169,6 +6188,7 @@ def create_app() -> Starlette:
             Route("/api/workflows/save", workflows_save, methods=["POST"]),
             Route("/api/workflows/delete", workflows_delete, methods=["POST"]),
             Route("/api/workflows/media-models", workflows_media_models),
+            Route("/api/workflows/versions", workflows_versions),
             Route("/api/workflows/run", workflows_run, methods=["POST"]),
             Route("/api/workflows/answer", workflows_answer, methods=["POST"]),
             Route("/api/workflows/stop", workflows_stop, methods=["POST"]),

@@ -204,6 +204,28 @@ function addRelayCompletion(items: Item[], deliveries: ChatState['deliveries'], 
   return true
 }
 
+const WORKFLOW_REPORT = /\[\[ghost-workflow (\{.*?\})\]\]/
+const WORKFLOW_WORDS: Record<string, string> = { done: 'Ran', failed: 'Workflow failed:', declined: 'Workflow stopped:', stopped: 'Workflow stopped:' }
+
+/** A workflow's report to its lead bot (KHA-70): drawn like the lead ran it with its team, with a "Messaged" and a
+ *  "Message from" line for each teammate step, then the bot's own words. False for a step the lead did itself. */
+function addWorkflowReport(items: Item[], text: string, ts?: number): boolean {
+  const meta = parseJson(WORKFLOW_REPORT.exec(text)?.[1] ?? '')
+  if (!meta) return false
+  const steps: { bot?: string; state?: string; id?: string; reply?: string }[] = Array.isArray(meta.steps) ? meta.steps : []
+  const name = typeof meta.name === 'string' ? meta.name : 'workflow'
+  items.push({ id: uid('n'), kind: 'meta', variant: 'notice', text: `${WORKFLOW_WORDS[meta.state] ?? 'Ran'} workflow \u201c${name}\u201d`.slice(0, 120), ts })
+  for (const step of steps) {
+    if (!step.bot) continue
+    const bot = handle(step.bot)
+    items.push({ id: uid('m'), kind: 'meta', variant: 'messaged', bots: [bot], ts })
+    const delivery = { id: step.id || uid('wf'), target: bot, private: false }
+    if (step.state === 'done' && step.reply) addRelayAnswer(items, delivery, step.reply, ts)
+    else if (step.state === 'failed') addRelayFailure(items, delivery, ts)
+  }
+  return true
+}
+
 function addRelayAnswer(items: Item[], delivery: RelayDelivery, reply: string, ts?: number, live = false) {
   if (items.some((it) => it.kind === 'incoming' && it.deliveryId === delivery.id)) return
   items.push({ id: uid('m'), kind: 'meta', variant: 'message-from', bots: [delivery.target], relay: 'answer', ts })
@@ -223,8 +245,14 @@ export function itemsFromHistory(messages: any[]): Item[] {
   const tools = new Map<string, ToolItem | ComputerItem>()
   const deliveries: ChatState['deliveries'] = {}
   let lastTs = 0
+  let workflowStep = false
   for (const row of messages ?? []) {
     const text = textOf(row)
+    // A workflow step the lead bot did itself: the run's report says what came of it, so the step stays out of the chat.
+    if (workflowStep) {
+      if (row.role !== 'user') continue
+      workflowStep = false
+    }
     if (row.display_kind === 'hidden' || (row.role === 'assistant' && !row.display_kind && isSilent(text) && !row.tool_calls?.length)) continue
     const ts = typeof row.timestamp === 'number' ? row.timestamp : undefined
     if (ts && ts - lastTs > TIME_GAP_S) items.push({ id: uid('t'), kind: 'meta', variant: 'time', text: timeLabel(ts), ts })
@@ -262,6 +290,10 @@ export function itemsFromHistory(messages: any[]): Item[] {
       const inbound = RELAY_IN.exec(text)
       if (inbound) {
         const from = handle(inbound[2]!)
+        if (from === 'workflow') {
+          workflowStep = !addWorkflowReport(items, text, ts)
+          continue
+        }
         items.push({ id: uid('m'), kind: 'meta', variant: 'message-from', bots: [from] })
         // A task from an outside agent (Claude, Codex) ends with the hub's note to the bot; people don't need to read it.
         const said = text.slice(inbound[0].length).replace(/\s*\[Groove bridge: [\s\S]*\]\s*$/, '')

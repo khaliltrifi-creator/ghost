@@ -25,7 +25,7 @@ from .workflow_engine import Deps, Runner, clean
 
 log = logging.getLogger("groove.workflows")
 FILE = STATE_DIR / "workflows.json"
-KEEP_RUNS = 10
+KEEP_RUNS = 30  # the board's output history
 MAX_WORKFLOWS = 200
 TICK_S = 30
 BOT_WAIT_S = 60 * 60
@@ -55,7 +55,52 @@ def listing() -> dict:
     return {"workflows": data["workflows"], "runs": data["runs"]}
 
 
-def save(raw: dict) -> dict:
+VERSIONS = STATE_DIR / "workflow-versions.json"
+KEEP_VERSIONS = 40
+VERSION_GAP_S = 120  # edits closer together than this are one version
+
+
+def _shape(w: dict) -> str:
+    """What makes a new version: the name, the steps and their settings, the arrows (not where the steps sit)."""
+    return json.dumps([w.get("name"), w.get("lead"), sorted((n["id"], n["kind"], sorted(n["fields"].items())) for n in w["nodes"]),
+                       sorted((e["from"], e["to"], e.get("branch") or "") for e in w["edges"])])
+
+
+def _load_versions() -> dict:
+    try:
+        return json.loads(VERSIONS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _keep_version(workflow: dict, by: str, before: dict | None = None) -> None:
+    """Called under _lock. A change within VERSION_GAP_S of the last version by the same author updates that one.
+    A workflow made before versions were kept gets its old self as the first one."""
+    data = _load_versions()
+    rows = data.get(workflow["id"]) or []
+    if not rows and before:
+        rows = [{"at": before.get("updated") or time.time(), "by": "earlier",
+                 "workflow": {k: v for k, v in before.items() if k not in ("updated", "active")}}]
+    snap = {k: v for k, v in workflow.items() if k not in ("updated", "active")}
+    now = time.time()
+    if rows and _shape(rows[0]["workflow"]) == _shape(snap):
+        rows[0]["workflow"] = snap  # only moved steps: keep their places, not a new version
+    elif rows and rows[0].get("by") == by and now - rows[0]["at"] < VERSION_GAP_S and len(rows) > 1:
+        rows[0] = {"at": now, "by": by, "workflow": snap}
+    else:
+        rows = [{"at": now, "by": by, "workflow": snap}, *rows][:KEEP_VERSIONS]
+    data[workflow["id"]] = rows
+    VERSIONS.parent.mkdir(parents=True, exist_ok=True)
+    tmp = VERSIONS.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(VERSIONS)
+
+
+def versions(workflow_id: str) -> list[dict]:
+    return _load_versions().get(workflow_id) or []
+
+
+def save(raw: dict, by: str = "you") -> dict:
     workflow = clean(raw)
     with _lock:
         data = _load()
@@ -69,6 +114,8 @@ def save(raw: dict) -> dict:
         data["workflows"] = [*others, workflow] if before is None else [workflow if w["id"] == workflow["id"] else w
                                                                        for w in data["workflows"]]
         _save(data)
+        with contextlib.suppress(OSError):
+            _keep_version(workflow, by, before)
     return workflow
 
 
@@ -82,6 +129,10 @@ def delete(workflow_id: str) -> bool:
         data["runs"].pop(workflow_id, None)
         data["fired"].pop(workflow_id, None)
         _save(data)
+        with contextlib.suppress(OSError, ValueError):
+            kept_versions = _load_versions()
+            if kept_versions.pop(workflow_id, None) is not None:
+                VERSIONS.write_text(json.dumps(kept_versions, ensure_ascii=False), encoding="utf-8")
     return True
 
 
@@ -240,17 +291,33 @@ async def make_media(kind: str, fields: dict, prompt: str, pictures: list[str]) 
     return str(res["path"])
 
 
+STEP_NOTE = ("[Ghost Bot workflow step: this is one step of a workflow Owner set up. Do it, then reply once with the "
+             "result. Your reply goes on to the workflow's next step, so put only the result in it. To pass on a file, "
+             "picture or video you made, save it and write its full path on a line of its own.]")
+
+
 def _envelope(task: str) -> str:
-    return (f"Message from \N{GEAR} Workflow (@workflow): {task.strip()}\n\n[Ghost Bot workflow: this is one step of "
-            "a workflow Owner set up. Do it, then reply once with the result. Your reply goes on to the workflow's next "
-            "step, so put only the result in it. To pass on a file, picture or video you made, save it and write its full path on a line of its own.]")
+    return f"Message from \N{GEAR} Workflow (@workflow): {task.strip()}\n\n{STEP_NOTE}"
 
 
-async def ask_bot(profile: str, task: str) -> str:
-    """Give one bot a task in its own chat and wait for its answer (and a teammate's, after a hand-off)."""
+# Bot names for the "Message from 🤖 Dana White (@hermes):" signature; the hub sets it to its roster lookup.
+bot_name: Callable[[str], Awaitable[str]] | None = None
+REPORT_MARK = "[[ghost-workflow "
+
+
+def _handle(profile: str) -> str:
+    return "hermes" if profile == "default" else profile  # Hermes' own handle for the main bot
+
+
+async def _name(profile: str) -> str:
+    with contextlib.suppress(Exception):
+        if bot_name:
+            return await bot_name(profile)
+    return profile.replace("-", " ").title()
+
+
+async def _wait(profile: str, delivery: str, record: dict) -> str:
     from . import agent_bridge
-    delivery = uuid.uuid4().hex
-    record = await asyncio.to_thread(agent_bridge._deliver, profile, _envelope(task), delivery, "workflow")
     job = {"id": delivery[:12], "target": profile, "bot": profile, "delivery": delivery,
            "status": record.get("status") or "queued", "reply": record.get("reply") or ""}
     deadline = time.monotonic() + BOT_WAIT_S
@@ -262,6 +329,55 @@ async def ask_bot(profile: str, task: str) -> str:
     if job["status"] != "settled":
         raise RuntimeError(job.get("error") or f"{profile} could not do it ({job['status']}).")
     return str(job.get("reply") or "")
+
+
+async def ask_bot(profile: str, task: str, lead: str = "default") -> str:
+    """Give one bot a task in its own chat and wait for its answer. A teammate gets it as a hand-off from the
+    workflow's lead bot, signed like one ("Message from 🤖 Dana White (@hermes):"), so both chats show the usual
+    "Messaged Connor" / "Message from Dana" lines. The lead's own steps come from the workflow and stay out of
+    its chat; the run's report tells Owner the result there (Owner, 9 Dec 2026: "we need everything to be consistent")."""
+    from . import agent_bridge
+    delivery = uuid.uuid4().hex
+    if profile == lead:
+        message, agent = _envelope(task), "workflow"
+    else:
+        message = (f"Message from \N{ROBOT FACE} {await _name(lead)} (@{_handle(lead)}): {task.strip()}\n\n"
+                   f"{STEP_NOTE}")
+        agent = _handle(lead)
+    record = await asyncio.to_thread(agent_bridge._deliver, profile, message, delivery, agent)
+    return await _wait(profile, delivery, record)
+
+
+def _report(run: dict, workflow: dict) -> str:
+    """What the lead bot gets when a run ends: the steps teammates did (the app draws them as hand-off lines) and
+    the result, to tell Owner in its own words."""
+    lead = run.get("lead") or "default"
+    nodes = {n["id"]: n for n in workflow["nodes"]}
+    order = sorted(run["steps"].items(), key=lambda kv: kv[1].get("started") or 0)
+    teammates = [{"bot": nodes[nid]["fields"].get("bot"), "state": st["state"], "id": f"{run['id']}-{nid}",
+                  "reply": str(st.get("output") or "")[:3000]} for nid, st in order
+                 if nid in nodes and nodes[nid]["kind"] == "agent" and nodes[nid]["fields"].get("bot") not in (None, "", lead)]
+    outs = [st for nid, st in order if nid in nodes and nodes[nid]["kind"] == "output" and st.get("output")]
+    last = outs[-1] if outs else next((st for _, st in reversed(order) if st.get("output")), {})
+    failed = next((f"{nodes[nid]['kind']} step: {st['error']}" for nid, st in order if st.get("error") and nid in nodes), "")
+    meta = {"run": run["id"], "workflow": run["workflow"], "name": run["name"], "state": run["state"], "steps": teammates}
+    result = str(last.get("output") or "").strip()
+    saved = f"\nSaved in: {last['file']}" if last.get("file") else ""
+    how = {"done": "finished", "failed": "failed", "declined": "stopped because you declined a step",
+           "stopped": "was stopped"}.get(run["state"], run["state"])
+    return (f"Message from \N{GEAR} Workflow (@workflow): The workflow \u201c{run['name']}\u201d {how}.\n"
+            f"{REPORT_MARK}{json.dumps(meta, ensure_ascii=False)}]]\n\n"
+            + (f"Result:\n{result[:6000]}{saved}\n\n" if result else "")
+            + (f"What went wrong: {failed}\n\n" if failed else "")
+            + "[Ghost Bot workflow report: tell Owner the result in your own words, in this chat, as if you ran it "
+              "with your team. Keep any file paths on lines of their own so they show as files. Don't run it again.]")
+
+
+async def report(run: dict, workflow: dict) -> None:
+    """Hand the result to the lead bot's chat, the way a teammate's answer comes back (not waited on)."""
+    from . import agent_bridge
+    lead = run.get("lead") or "default"
+    await asyncio.to_thread(agent_bridge._deliver, lead, _report(run, workflow), uuid.uuid4().hex, "workflow")
 
 
 async def think(prompt: str) -> str:
@@ -298,9 +414,15 @@ class Workflows:
 
         async def go() -> None:
             try:
-                await self.runner.run(workflow, only=only, previous=previous, reason=reason)
+                run = await self.runner.run(workflow, only=only, previous=previous, reason=reason)
             except Exception:  # noqa: BLE001 - logged; the run's own steps show what failed
                 log.exception("workflow %s failed", workflow_id)
+                return
+            if not only:  # a single "Run step" is a test on the board, not a run to report
+                try:
+                    await report(run, workflow)
+                except Exception:  # noqa: BLE001 - the board still has the result
+                    log.exception("workflow %s: couldn't tell %s", workflow_id, run.get("lead"))
 
         asyncio.get_running_loop().create_task(go(), name=f"workflow:{workflow_id}")
         return workflow_id

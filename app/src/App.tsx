@@ -6,6 +6,8 @@ import { installServiceWorker, syncNotificationIcons } from './lib/notifications
 import { Sidebar } from './components/Sidebar'
 import { PageRail } from './components/PageRail'
 import { ApprovalTray } from './components/ApprovalTray'
+import { ContextMenu } from './components/ContextMenu'
+import './styles/contextMenu.css'
 import { ChatView } from './components/ChatView'
 import { InfoPanel } from './components/InfoPanel'
 import { Dialog, NewBotDialog } from './components/NewBotDialog'
@@ -514,6 +516,7 @@ export function App() {
         <Lightbox />
         <NoticeBanner />
         <ApprovalTray />
+        <ContextMenu />
         <Toast />
         <DemoBadge />
       </div>

@@ -35,3 +35,13 @@ def test_a_broken_file_reads_as_empty_and_the_list_is_capped(tmp_path):
         t.add("dana", f"s{i}", "t")
     rows = t.of("dana")
     assert len(rows) == KEEP_PER_BOT and rows[-1]["sessionId"] == f"s{KEEP_PER_BOT + 4}"
+
+
+def test_remove_takes_only_that_thread_off(tmp_path):
+    t = Threads(tmp_path / "threads.json")
+    a = t.add("dana", "s1", "First")
+    b = t.add("dana", "s2", "Second")
+    assert t.remove("dana", a["id"])["sessionId"] == "s1"
+    assert [r["id"] for r in t.of("dana")] == [b["id"]]
+    assert t.remove("dana", a["id"]) is None
+    assert t.remove("charles", b["id"]) is None

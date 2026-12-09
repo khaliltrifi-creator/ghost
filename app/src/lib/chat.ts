@@ -3,6 +3,7 @@
  * Event shapes are the ones Hermes' canonical gateway sends (message.start / message.delta /
  * tool.start / tool.complete / message.complete / approval.request / clarify.request ...).
  */
+import { withoutCiteTokens } from './citations'
 import type { HermesEvent } from './hub'
 import type { AssistantItem, Attachment, ChatState, ComputerItem, Item, MetaItem, RelayDelivery, ReplyRef, ToolItem, UserItem } from '../types'
 import { baseName, fileKind, mimeOf, uploadRef } from './files'
@@ -833,7 +834,7 @@ export function humanError(raw: unknown): string {
 }
 
 export function plain(text: string): string {
-  return text
+  return withoutCiteTokens(text)
     .replace(/^\s*\[SILENT\]\s*$/i, '')
     .replace(/```choices[\s\S]*?(```|$)/g, ' ')
     // a card block reads as what it shows: "Burj Khalifa", "Good News · Mac Miller"

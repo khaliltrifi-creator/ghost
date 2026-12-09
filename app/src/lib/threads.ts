@@ -31,6 +31,8 @@ interface ThreadsState {
   /** Opens a thread with the bot and returns its chat key. */
   create: (profile: string, title: string) => Promise<string>
   update: (profile: string, id: string, fields: { title?: string; archived?: boolean }) => Promise<void>
+  /** Deletes a thread for every app (KHA-74). */
+  remove: (profile: string, id: string) => Promise<void>
 }
 
 export const useThreads = create<ThreadsState>((set, get) => ({
@@ -56,6 +58,16 @@ export const useThreads = create<ThreadsState>((set, get) => ({
     set({ byProfile: { ...before, [profile]: (before[profile] ?? []).map((t) => (t.id === id ? { ...t, ...fields } : t)) } })
     try {
       await hub.rest('/api/threads/update', { profile, id, ...fields })
+    } catch (error) {
+      set({ byProfile: before })
+      throw error
+    }
+  },
+  remove: async (profile, id) => {
+    const before = get().byProfile
+    set({ byProfile: { ...before, [profile]: (before[profile] ?? []).filter((t) => t.id !== id) } })
+    try {
+      await hub.rest('/api/threads/delete', { profile, id })
     } catch (error) {
       set({ byProfile: before })
       throw error

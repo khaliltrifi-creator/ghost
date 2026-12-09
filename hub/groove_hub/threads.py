@@ -86,6 +86,18 @@ class Threads:
             _write(self.path, data)
         return hit
 
+    def remove(self, profile: str, thread_id: str) -> dict | None:
+        """Take a thread off the list (KHA-74, "clear" in the bot's chat). Returns the removed row, or None."""
+        with _lock:
+            data = _read(self.path)
+            rows = [t for t in data.get(profile) or [] if isinstance(t, dict)]
+            hit = next((t for t in rows if t.get("id") == thread_id), None)
+            if hit is None:
+                return None
+            data[profile] = [t for t in rows if t is not hit]
+            _write(self.path, data)
+        return hit
+
     def remove_profile(self, profile: str) -> None:
         with _lock:
             data = _read(self.path)

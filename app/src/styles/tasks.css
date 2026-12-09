@@ -146,21 +146,39 @@
 /* The sidebar's "You" row left with KHA-72; on a wide window nothing else is in its foot. */
 @media (min-width: 721px) { .sidebar-foot { display: none; } }
 
-/* A bot's chat and its task threads as tabs under the chat's title (KHA-71). Only drawn once a bot has threads. */
-.chat-tabs { position: absolute; top: 58px; left: 0; right: 0; z-index: 5; display: flex; justify-content: center; gap: 4px;
-  padding: 0 14px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
-.chat-tabs::-webkit-scrollbar { display: none; }
-.chat-tab { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 190px; padding: 0 10px;
-  border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 80%, transparent);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--text-3); font-size: 12.5px; flex: none; }
-.chat-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-tab:hover { color: var(--text); background: var(--row-hover); }
-.chat-tab.on { color: var(--text); border-color: var(--line-strong); background: var(--surface); }
-.chat-tab.new { padding: 0 8px; }
-.chat-tab .task-icon { color: inherit; }
-.chat:has(.chat-tabs) .transcript-inner { padding-top: 104px; }
+/* Threads as sub-chats (KHA-74). In the bot's chat, a card where each thread began; an open thread fills the chat
+   under one solid bar (back, title, actions, close) instead of the old tab row that floated over the messages. */
+.thread-card-row { display: flex; padding: 4px 0; }
+.thread-card { display: grid; gap: 4px; width: min(420px, 100%); padding: 10px 12px; text-align: left; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+.thread-card:hover { border-color: var(--line-strong); background: var(--row-hover); }
+.thread-card-top { display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 12px; }
+.thread-card-kind { font-weight: 600; }
+.thread-card-state { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.thread-card-title { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-card-answer { color: var(--text-2); font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.thread-card-foot { display: inline-flex; align-items: center; gap: 2px; color: var(--accent, var(--text-3)); font-size: 12.5px; }
+.thread-card .task-icon { color: inherit; }
+
+.thread-bar { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center;
+  gap: 4px; width: min(640px, calc(100% - 28px)); height: 38px; padding: 0 5px; border-radius: 19px; border: 1px solid var(--line-strong);
+  background: var(--surface); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
+.thread-bar-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 14px;
+  color: var(--text-2); font-size: 12.5px; flex: none; }
+.thread-bar-btn:hover { background: var(--row-hover); color: var(--text); }
+.thread-bar-btn.icon { width: 28px; padding: 0; justify-content: center; }
+.thread-bar-btn.back span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-bar-title { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text);
+  font-size: 13px; font-weight: 600; }
+.thread-bar-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-bar .task-icon { color: inherit; flex: none; }
+.thread-bar-input { flex: 1; min-width: 0; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line-strong);
+  background: var(--bg); color: var(--text); font-size: 13px; text-align: center; }
+.chat:has(.thread-bar) .transcript-inner { padding-top: 110px; }
 @media (max-width: 720px) {
-  .chat-tabs { justify-content: flex-start; top: 64px; }
+  .thread-bar { top: 64px; }
+  .thread-bar-btn.back span { display: none; }
 }
 
 /* Questions a bot wrote in its answer (QuestionsCard.tsx): each with its own box and any choices it offered. */

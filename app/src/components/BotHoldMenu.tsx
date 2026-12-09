@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence } from 'motion/react'
-import { ChevronRight, Copy, EyeOff, Trash2, Folder, MessageCircle, MoreHorizontal, Pin, Share, UserRound, Wrench } from 'lucide-react'
+import { ChevronRight, Copy, EyeOff, Trash2, Folder, MessageCircle, MessagesSquare, MoreHorizontal, Pin, Share, UserRound, Wrench } from 'lucide-react'
+import { openContextMenu, type MenuItem } from '../lib/contextMenu'
+import { newThreadWith } from './ThreadParts'
 import { hub, computerWord } from '../lib/hub'
 import { plain, previewOf } from '../lib/chat'
 import { copyMessage, nativeMenu, phoneHaptic, shareMessage, type MenuChoice } from '../lib/nativeActions'
@@ -111,6 +113,26 @@ export function useBotHoldMenu(bot: Bot) {
       })
     }
   }
+  /** The right-click menu on the Mac and PC: the hold menu's actions in one list, with New thread first. */
+  const desktopItems = (): MenuItem[] => {
+    const state = useGroove.getState()
+    const run = (id: string) => () => void act(id)
+    return [
+      { id: 'thread', label: 'New thread', icon: MessagesSquare, run: () => void newThreadWith(bot.profile) },
+      { id: 'profile', label: 'View profile', icon: UserRound, run: run('profile') },
+      { id: 'read', label: state.unread[bot.profile] ? 'Mark read' : 'Mark unread', icon: MessageCircle, divider: true, run: run('read') },
+      { id: 'pin', label: bot.featured ? 'Unpin' : 'Pin', icon: Pin, run: run('pin') },
+      { id: 'move', label: 'Move to', icon: Folder, submenu: [
+        ...state.sections.map((name) => ({ id: `group:${name}`, label: name, icon: Folder, run: run(`group:${name}`) })),
+        { id: 'unassigned', label: 'Unassigned', run: run('unassigned') },
+      ] },
+      { id: 'abilities', label: 'Abilities', icon: Wrench, divider: true, run: run('abilities') },
+      { id: 'copy-id', label: 'Copy ID', icon: Copy, run: run('copy-id') },
+      { id: 'hide', label: 'Hide', icon: EyeOff, run: run('hide') },
+      { id: 'clear', label: 'Clear chat', icon: Trash2, divider: true, danger: true, run: run('clear') },
+      ...(bot.profile === 'default' ? [] : [{ id: 'delete', label: 'Delete bot', icon: Trash2, danger: true, run: run('delete') }]),
+    ]
+  }
   const open = () => {
     if (held.current) return
     held.current = true
@@ -144,8 +166,8 @@ export function useBotHoldMenu(bot: Bot) {
       onPointerCancel: clear,
       onContextMenu: (event: MouseEvent) => {
         event.preventDefault()
-        // On the PC a right-click opens the same menu a hold opens on a phone.
-        if (!phone) { held.current = false; open(); held.current = false }
+        // On the Mac and PC a right-click opens a menu at the pointer, like OpenBot's (KHA-74).
+        if (!phone) openContextMenu(event, desktopItems())
       },
     },
     consumeClick: () => {

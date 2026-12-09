@@ -3,7 +3,7 @@
 This is the running handoff for the Hermes 1.0 test copy and the redesign built on it. Read it first if you pick
 the work up from another account or machine. Update it with every change (Linear KHA-73).
 
-Last updated: 9 Dec 2026.
+Last updated: 9 Dec 2026 (KHA-74).
 
 ## What this is
 
@@ -47,6 +47,7 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
 
 | Issue | Change | Main files |
 |---|---|---|
+| KHA-74 | khalil's 9 Dec review. **Answers:** the managed SOUL notes (v64, `hub/groove_hub/app.py`) tell bots that plans, itineraries, how-tos and research must be the full answer in the reply (bold one-line summary, bullets that start with a bold time or name and give real places, prices and hours, [n] references and a **Sources** list); a page is an extra copy. Model citation tokens (`\ue200cite\ue202turn…\ue201`, shown as boxes and "citeturn…") are dropped in the app (`lib/citations.ts`, used by bubbles and previews). **Pages in Tasks:** the Tasks panel now shows page and file cards (`LatestPages` is null outside a chat). **Threads as sub-chats:** the tab row that floated over the chat is gone; the bot's chat shows a card where each thread began (state, title, latest answer, message count); clicking opens the thread in the chat under a solid bar (back to the bot, title, double-click to rename, ⋯, ✕; Esc closes); ⋯ and right-click offer Rename, Archive, Delete (`/api/threads/delete`, also deletes the Hermes session when Hermes allows). New thread: right-click a bot, or the chat's ⋯ menu. **Old messages:** Mac and PC load the whole chat; "Load old messages" stays on the phone only. **Right-click:** one menu for the app (`lib/contextMenu.ts`, `components/ContextMenu.tsx`): messages (Reply, Copy message, Forward, React ▸, Mark as unread, Delete), bots (New thread, View profile, Mark read/unread, Pin, Move to ▸, Abilities, Copy ID, Hide, Clear chat, Delete bot), threads and task rows (Open, Open in chat, Archive). Text boxes, links and selected text keep the system menu; anywhere else nothing opens (no more "Reload"). Also: the hub sets SO_REUSEADDR so a restart with phones connected doesn't fail with "Address already in use". | `lib/citations.ts`, `lib/threadRows.ts`, `components/ThreadParts.tsx`, `components/ContextMenu.tsx`, `lib/contextMenu.ts`, `styles/contextMenu.css`, `hub/groove_hub/threads.py`, tests `app/tests/kha74.test.mjs`, `hub/tests/test_threads.py` |
 | KHA-72 | The owner's letter avatar (initials of the name in Settings > You, "K" for Khalil) sits at the bottom of the side column and opens Settings. The gear, the sidebar's "You" row and the Settings item in the apps menu are gone. The phone keeps its own profile badge at the top of Home. | `components/PageRail.tsx`, `components/Sidebar.tsx`, `lib/initials.ts` |
 | KHA-71 | Tasks page (second icon in the side column, with a count of what waits for you). Each bot's latest work is a task in Needs you / Working / Done. The panel beside it shows what was asked, live steps, the answer, the approvals and questions with their buttons (Allow once, Deny, Allow in this chat, Always allow, or the question's answers), Stop, a reply box and Open in chat. + starts a new task with a chosen bot. Floating approval cards stay hidden on this page, since the panel shows them. | `lib/tasks.ts` (pure logic, tested in `app/tests/tasks.test.mjs`), `components/TasksPage.tsx`, `styles/tasks.css`, `components/ApprovalTray.tsx` |
 | KHA-66 to KHA-70 | Workflows page: builder, triggers, schedules, agents, conditions, approvals, attachments, image and video steps, results in the bot's chat, version and output history; Dana can create and run workflows from chat. | `components/workflows/`, `hub/groove_hub/workflow_*.py` |
@@ -91,7 +92,7 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
   `/api/threads/update` for rename and archive; a `threads` socket message tells every app to reload). In the app a
   chat is found by its chat key: the profile for the bot's own chat, `profile~threadId` for a thread
   (`lib/threads.ts`); `lib/store.ts` sends Hermes calls to `profileOf(key)` and routes events by session id. A bot
-  with threads gets a tab row under its name in the chat (Chat, each thread, +). Bot-to-bot messages, memory,
+  with threads shows them as thread cards in its chat (KHA-74; the tab row is gone). Bot-to-bot messages, memory,
   reactions and unread marks still use "Bot Chat" only. Tested on 7431: two Charles tasks ran at once, a follow-up in
   a thread tab, + made a thread named from its first message, the bot's own chat stayed clean.
   Known gaps: thread replies set the bot list preview; notifications still come only from Bot Chat; replying to a

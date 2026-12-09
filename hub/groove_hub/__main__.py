@@ -27,6 +27,8 @@ def main() -> None:
             listeners = []
             for host in (HOST, lan_host):
                 listener = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+                # A restart while phones still hold connections left the port in TIME_WAIT ("Address already in use").
+                listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 listener.bind((host, PORT))
                 listeners.append(listener)
             uvicorn.Server(config).run(sockets=listeners)

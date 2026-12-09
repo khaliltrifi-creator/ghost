@@ -107,20 +107,21 @@ function ThreadComposer({ task, name, focusKey }: { task: BotTask; name: string;
   )
 }
 
+/** Opens the bot's chat with this task's thread open in it (the bot's own chat for a task that started there). */
+export function openTaskInChat(task: Pick<BotTask, 'profile' | 'chatKey'>) {
+  const state = useGroove.getState()
+  state.set({ page: 'chat', mobileView: 'chat', chatTab: { ...state.chatTab, [task.profile]: task.chatKey } })
+  void state.openBot(task.profile)
+}
+
 export function TaskThread({ task, bot, archived, onArchive, onClose }: {
   task: BotTask; bot: Bot; archived: boolean; onArchive: () => void; onClose: () => void
 }) {
-  const set = useGroove((s) => s.set)
-  const openBot = useGroove((s) => s.openBot)
   const [focusKey, setFocusKey] = useState(0)
   // The step a permission waits on: the command of the tool call still running.
   const running = [...task.turn].reverse().find((i) => i.kind === 'tool' && i.status === 'running')
   const step = running?.kind === 'tool' ? String(running.args?.command ?? running.args?.path ?? running.label ?? '') || undefined : undefined
-  const openInChat = () => {
-    // Opens the bot's chat on this task's tab (the bot's own chat for a task that started there).
-    set({ page: 'chat', mobileView: 'chat', chatTab: { ...useGroove.getState().chatTab, [task.profile]: task.chatKey } })
-    void openBot(task.profile)
-  }
+  const openInChat = () => openTaskInChat(task)
   return (
     <section className="task-panel" aria-label={taskTitle(task)} style={accentVars(bot) as CSSProperties}>
       <header className="task-panel-head">

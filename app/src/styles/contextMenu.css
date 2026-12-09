@@ -1,0 +1,16 @@
+/* Right-click menu on the Mac and PC (components/ContextMenu.tsx, KHA-74): small, at the pointer, like a system menu. */
+.ctx-menu { position: fixed; z-index: 1000; min-width: 196px; max-width: 280px; padding: 5px; border-radius: 10px; outline: none;
+  background: light-dark(var(--popover, #fff), #232325); border: 1px solid var(--line-strong);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.28), 0 1px 3px rgb(0 0 0 / 0.2); animation: ctx-in 90ms ease-out; }
+@keyframes ctx-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+.ctx-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 10px; border-radius: 6px;
+  color: var(--text); font-size: 13px; text-align: left; white-space: nowrap; }
+.ctx-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ctx-item svg { flex: none; color: var(--text-2); }
+.ctx-icon-gap { flex: none !important; width: 15px; }
+.ctx-item:hover:not(:disabled), .ctx-item:focus-visible, .ctx-item.open { background: var(--row-hover); outline: none; }
+.ctx-item:disabled { opacity: 0.4; }
+.ctx-item.danger, .ctx-item.danger svg { color: var(--danger); }
+.ctx-more { margin-left: auto; }
+.ctx-divider { height: 1px; margin: 4px 6px; background: var(--line); }
+@media (prefers-reduced-motion: reduce) { .ctx-menu { animation: none; } }

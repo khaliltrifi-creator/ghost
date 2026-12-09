@@ -2,13 +2,16 @@ import { placeSignIns } from '../lib/secure'
 import { Activity as ReactActivity, createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowDown, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerUpLeft, FileText, Forward, History, MessageSquare, MoreHorizontal, Plus, Search, SmilePlus, SquarePen, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react'
+import { ArrowDown, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerUpLeft, FileText, Forward, History, MailOpen, MessageSquare, MoreHorizontal, Search, SmilePlus, SquarePen, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react'
 import { hub, computerWord } from '../lib/hub'
 import { HOME_SINCE, loadChat, loadOlderHistory, useGroove, type LiveWorkflowRun } from '../lib/store'
 import { profileOf, threadKey, useThreads } from '../lib/threads'
-import { TaskIcon } from './TaskIcon'
+import { placeThreads } from '../lib/threadRows'
+import { newThreadWith, ThreadBar, ThreadCard } from './ThreadParts'
+import { openContextMenu, wantsSystemMenu } from '../lib/contextMenu'
 import { homeBot, homeGreeting, visitRows } from '../lib/home'
 import { DRAFT_SEND, foldRelays, workflowLiveItems, groupSteps, isSilent, messageKey, plain, splitBubbles, splitChoices, splitDraft, type Draft } from '../lib/chat'
+import { withoutCiteTokens } from '../lib/citations'
 import { baseName, filesInText, shortPaths, withoutFileLines } from '../lib/files'
 import { usePhoneLayout } from '../lib/phoneLayout'
 import { usePhoneBackDismiss } from '../lib/phoneBack'
@@ -30,7 +33,7 @@ import { ChatImage, Markdown, MentionText } from './Markdown'
 import { RelayPill, RelayView } from './RelayView'
 import type { AssistantItem, Bot, IncomingItem, Item, Reaction, ToolItem, UserItem } from '../types'
 import { ask } from '../lib/ask'
-import { markDeniedSteps, threadTaskOf } from '../lib/tasks'
+import { markDeniedSteps } from '../lib/tasks'
 
 const OWN_STEP_SLACK_S = 0.5
 
@@ -238,7 +241,8 @@ function messageInfo(item: UserItem | AssistantItem | IncomingItem): string | un
 /** A page a bot made (.page.tsx/.jsx/.json). Only the latest message for each page keeps its card (Owner, 27 Nov 2026:
  *  editing a page used to add a new card each time). Maps page path (lowercased) -> the id of its newest message. */
 const isPagePath = (p: string) => /\.page\.(tsx|jsx|json)$/i.test(p)
-const LatestPages = createContext<Map<string, string>>(new Map())
+/** The newest message for each page path. Null outside a chat transcript (the Tasks panel): every page card shows. */
+const LatestPages = createContext<Map<string, string> | null>(null)
 
 export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserItem | AssistantItem | IncomingItem; bot: Bot; animate: boolean }) {
   const profile = bot.profile
@@ -317,7 +321,7 @@ export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserI
   // A line that only names a file is dropped from the text: the file shows as its card or picture below.
   const { body, options, draft, cards } = useMemo(() => {
     if (mine) return { body: item.text, options: [] as string[], draft: null, cards: [] as RichCard[] }
-    const split = splitChoices(item.text)
+    const split = splitChoices(withoutCiteTokens(item.text))
     // A ```draft block becomes the draft card; while the reply is still coming it stays in the text.
     const { body: rest, draft: found } = streaming ? { body: split.body, draft: null } : splitDraft(split.body)
     // ```map, ```music and ```product blocks become cards under the message (lib/cards.ts).
@@ -333,7 +337,7 @@ export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserI
   const madeFiles = useMemo(() => {
     if (mine || streaming) return []
     // Keep a page's card only in its newest message, so an edited page refreshes in place instead of stacking cards.
-    return filesInText(splitCards(item.text).body).filter((p) => !isPagePath(p) || latestPages.get(p.toLowerCase()) === item.id)
+    return filesInText(splitCards(item.text).body).filter((p) => !isPagePath(p) || !latestPages || latestPages.get(p.toLowerCase()) === item.id)
   }, [mine, item.text, streaming, latestPages, item.id])
   const jump = (text: string, retried = false): void => {
     // The quote may be any bubble of a long reply, so match the bubbles' own text.
@@ -359,7 +363,16 @@ export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserI
   const actions = <Actions mine={mine} onReply={onReply} onReact={onReact} onForward={() => setForward(true)} onDelete={() => confirmDelete(profile, key)} text={item.text} />
   return (
     <div ref={row} className={`msg ${item.kind}${animatedAtMount ? ' message-enter' : ''}`}
-      data-snip={snippet} data-item={item.id} data-who={mine ? ownName || 'You' : who} {...gestures} onPointerDownCapture={notePart}>
+      data-snip={snippet} data-item={item.id} data-who={mine ? ownName || 'You' : who} {...gestures} onPointerDownCapture={notePart}
+      onContextMenu={phone ? gestures.onContextMenu : (e) => !(e.target as Element).closest('a') && !wantsSystemMenu(e.target) && openContextMenu(e, [
+        // The Mac and PC right-click menu, like OpenBot's (KHA-74); selected text keeps the system's Copy menu.
+        { id: 'reply', label: 'Reply', icon: CornerUpLeft, run: onReply },
+        { id: 'copy', label: 'Copy message', icon: Copy, run: () => handleAction('copy') },
+        { id: 'forward', label: 'Forward', icon: Forward, run: () => setForward(true) },
+        { id: 'react', label: 'React', icon: SmilePlus, submenu: QUICK.map((emoji) => ({ id: emoji, label: emoji, run: () => onReact(emoji) })) },
+        ...(mine ? [] : [{ id: 'unread', label: 'Mark as unread', icon: MailOpen, run: () => handleAction('unread') }]),
+        { id: 'delete', label: 'Delete', icon: Trash2, danger: true, divider: true, run: () => confirmDelete(profile, key) },
+      ])}>
       <span className="message-reply-indicator" aria-hidden="true"><CornerUpLeft size={19} /></span>
       {stamp && <time className="message-time" dateTime={stamp.toISOString()}>
         <span>{stamp.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
@@ -611,7 +624,9 @@ const HOME_PICK = Math.random()
 /** Home: the main bot's chat, showing only this visit until "Load old messages" (Owner, 8 Dec 2026). Returns when the
  *  visit started while that is on, else null (the whole chat). */
 function useHomeSince(profile: string) {
-  return useGroove((s) => (!s.homeHistory && homeBot(s.bots)?.profile === profile ? HOME_SINCE : null))
+  // Mac and PC load the whole chat at once (Owner, 9 Dec 2026, KHA-74); the phone keeps the visit cut.
+  const phone = usePhoneLayout()
+  return useGroove((s) => (phone && !s.homeHistory && homeBot(s.bots)?.profile === profile ? HOME_SINCE : null))
 }
 
 /** Home with nothing said yet this visit: the bot's picture and the greeting, as on the iPhone. */
@@ -632,7 +647,8 @@ function HomeHistoryButton({ profile }: { profile: string }) {
   const isHome = useGroove((s) => homeBot(s.bots)?.profile === profile)
   const history = useGroove((s) => s.homeHistory)
   const set = useGroove((s) => s.set)
-  if (!isHome) return null
+  const phone = usePhoneLayout()
+  if (!isHome || !phone) return null
   return (
     <button className="head-pill home-history glass" onClick={() => set({ homeHistory: !history })} aria-pressed={history}
       title={history ? 'Show only this visit' : 'Show the earlier messages'}>
@@ -661,6 +677,7 @@ function Transcript({ bot, chatKey = bot.profile }: { bot: Bot; chatKey?: string
   const allSignins = useSignIns(bot.profile)
   const signins = useMemo(() => (since === null ? allSignins : allSignins.filter((card) => card.at >= since * 1000)), [allSignins, since])
   const deleted = useGroove((s) => s.deleted[bot.profile])
+  const threads = useThreads((s) => s.byProfile[bot.profile])
   const working = !!chat && chat.status !== 'idle' && chat.status !== 'opening'
   const grouped = useMemo(() => {
     const embeddedImages = new Set<string>()
@@ -675,8 +692,9 @@ function Transcript({ bot, chatKey = bot.profile }: { bot: Bot; chatKey?: string
       }
       return !item.image || !embeddedImages.has(item.image)
     })
-    return placeSignIns(groupItems(foldRelays(visible.reverse(), working)), own ? signins : [], bot.profile)
-  }, [items, deleted, signins, bot.profile, working, own])
+    const rows = placeSignIns(groupItems(foldRelays(visible.reverse(), working)), own ? signins : [], bot.profile)
+    return own ? placeThreads(rows, (threads ?? []).filter((t) => !t.archived)) : rows
+  }, [items, deleted, signins, bot.profile, working, own, threads])
   // The newest message that holds each page path; earlier cards for the same page are dropped (C1).
   const latestPages = useMemo(() => {
     const map = new Map<string, string>()
@@ -862,6 +880,8 @@ function Transcript({ bot, chatKey = bot.profile }: { bot: Bot; chatKey?: string
         return <MetaLine item={it} />
       case 'signin':
         return <SignInCardView card={it.card} />
+      case 'thread':
+        return <ThreadCard bot={bot} thread={it.thread} />
       case 'tools':
         return <ToolRow tools={it.tools} />
       case 'computer':
@@ -976,55 +996,6 @@ function ChatStack({ bot, chatKey, opening }: { bot: Bot; chatKey: string; openi
   )
 }
 
-/** Shown in the chat's tab row (OpenBot keeps the newest threads open as tabs). */
-const TAB_THREADS = 6
-
-/** The bot's chat and its open task threads as tabs, with + for a new thread (KHA-71). Hidden while a bot has
- *  no threads, so a plain chat looks as before. */
-function ChatTabs({ bot, chatKey }: { bot: Bot; chatKey: string }) {
-  const threads = useThreads((s) => s.byProfile[bot.profile])
-  const chats = useGroove((s) => s.chats)
-  const set = useGroove((s) => s.set)
-  const say = useGroove((s) => s.say)
-  const create = useThreads((s) => s.create)
-  const [busy, setBusy] = useState(false)
-  const open = (threads ?? []).filter((t) => !t.archived || threadKey(bot.profile, t.id) === chatKey).slice(-TAB_THREADS)
-  if (!open.length) return null
-  const pick = (key: string) => set({ chatTab: { ...useGroove.getState().chatTab, [bot.profile]: key } })
-  const newThread = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      const key = await create(bot.profile, 'New task')
-      pick(key)
-    } catch (e) {
-      say(`No new thread: ${(e as Error).message}`)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <nav className="chat-tabs no-drag" aria-label={`${bot.name}'s threads`}>
-      <button className={`chat-tab${chatKey === bot.profile ? ' on' : ''}`} onClick={() => pick(bot.profile)} aria-current={chatKey === bot.profile ? 'page' : undefined}>
-        <MessageSquare size={13} /> <span>Chat</span>
-      </button>
-      {open.map((t) => {
-        const key = threadKey(bot.profile, t.id)
-        const task = threadTaskOf({ key, title: t.title, created: t.created }, chats[key])
-        return (
-          <button key={t.id} className={`chat-tab${chatKey === key ? ' on' : ''}`} onClick={() => pick(key)} title={t.title}
-            aria-current={chatKey === key ? 'page' : undefined}>
-            <TaskIcon state={task.state} size={13} /> <span>{t.title}</span>
-          </button>
-        )
-      })}
-      <button className="chat-tab new" onClick={() => void newThread()} disabled={busy} aria-label={`New thread with ${bot.name}`} title="New thread">
-        <Plus size={14} />
-      </button>
-    </nav>
-  )
-}
-
 export function ChatView({ covered = false }: { covered?: boolean }) {
   const active = useGroove((s) => s.active)
   const bot = useGroove((s) => s.bots.find((b) => b.profile === active))
@@ -1070,6 +1041,7 @@ export function ChatView({ covered = false }: { covered?: boolean }) {
     const action = await nativeMenu([[
       { id: 'profile', label: 'View Profile', icon: 'person.crop.circle' },
       { id: 'find', label: 'Find in Chat', icon: 'magnifyingglass' },
+      ...(!relayOpen ? [{ id: 'thread', label: 'New thread', icon: 'bubble.left.and.bubble.right' }] : []),
       ...(!opening && !relayOpen ? [{ id: 'new', label: 'Start a new chat', icon: 'square.and.pencil' }] : []),
     ]], [], true)
     menuBusy.current = false
@@ -1078,6 +1050,7 @@ export function ChatView({ covered = false }: { covered?: boolean }) {
     if (action === 'profile') set({ panelOpen: true, phoneDetail: 'home' })
     if (action === 'find') openFindInChat(active)
     if (action === 'new') set({ resetPending: active })
+    if (action === 'thread') void newThreadWith(active)
   }
 
   return (
@@ -1128,6 +1101,7 @@ export function ChatView({ covered = false }: { covered?: boolean }) {
                 <motion.div className="menu phone-chat-menu glass-card" initial={{ opacity: 0, scale: 0.92 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.16, ease: [0.2, 0, 0, 1] }}>
                   <button className="menu-item" onClick={() => { setMenu(false); set({ panelOpen: true, phoneDetail: 'home' }) }}><CircleHelp size={17} /> View Profile</button>
                   <button className="menu-item" onClick={() => { setMenu(false); openFindInChat(active) }}><Search size={17} /> Find in Chat</button>
+                  <button className="menu-item" disabled={!!relayOpen} onClick={() => { setMenu(false); void newThreadWith(active) }}><MessageSquare size={17} /> New thread</button>
                   <button className="menu-item" disabled={opening || !!relayOpen} onClick={() => { setMenu(false); set({ resetPending: bot.profile }) }}><SquarePen size={17} /> Start a new chat</button>
                 </motion.div>
               </>}</AnimatePresence>
@@ -1137,7 +1111,7 @@ export function ChatView({ covered = false }: { covered?: boolean }) {
       </header>
 
       {relayOpen && <RelayView pair={relayOpen} onClose={() => set({ relay: undefined })} />}
-      {!relayOpen && <ChatTabs bot={bot} chatKey={chatKey} />}
+      {!relayOpen && tabThread && <ThreadBar bot={bot} thread={tabThread} />}
       <div className="chat-body" hidden={!!relayOpen}>
           <ChatStack bot={bot} chatKey={chatKey} opening={opening} />
           <Fragment key={chatKey}>

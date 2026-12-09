@@ -3,7 +3,7 @@
  *  Waiting / Archived; a click opens the task in a panel on the right (components/TaskThread). A task started here
  *  waits a few seconds so Undo can take it back. The data is the bots' own chats (lib/tasks.ts). */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, Check, ChevronDown, ChevronLeft, Mic, Search, Square, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowUp, Check, ChevronDown, ChevronLeft, MessageSquare, Mic, PanelRight, Search, Square, X } from 'lucide-react'
 import { loadChat, useGroove } from '../lib/store'
 import { hub } from '../lib/hub'
 import { useVoiceRecording } from '../lib/voiceRecording'
@@ -14,7 +14,9 @@ import { useTaskHold, type HeldTask } from '../lib/taskHold'
 import { groupTasks, needsYouCount, SECTION_LABEL, taskOf, taskStatusText, taskTitle, threadTaskOf, type BotTask } from '../lib/tasks'
 import { Avatar } from './Avatar'
 import { TaskIcon } from './TaskIcon'
-import { TaskThread } from './TaskThread'
+import { openTaskInChat, TaskThread } from './TaskThread'
+import { openContextMenu } from '../lib/contextMenu'
+import { usePhoneLayout } from '../lib/phoneLayout'
 import type { Bot } from '../types'
 import '../styles/tasks.css'
 
@@ -172,10 +174,23 @@ function TookStrip({ bots, onOpen }: { bots: Bot[]; onOpen: (chatKey: string) =>
   )
 }
 
-function TaskRow({ task, bot, open, archived, onOpen }: { task: BotTask; bot?: Bot; open: boolean; archived: boolean; onOpen: () => void }) {
+function TaskRow({ task, bot, open, archived, onOpen, onArchive }: {
+  task: BotTask; bot?: Bot; open: boolean; archived: boolean; onOpen: () => void; onArchive: () => void
+}) {
   const blue = !archived && (task.state === 'answered' || task.state === 'approval' || task.state === 'question')
+  const phone = usePhoneLayout()
+  const held = task.key.startsWith('held-')
+  // Right-click on the Mac and PC (KHA-74): open it, open it in the bot's chat, archive it.
+  const menu = (e: React.MouseEvent) => {
+    if (phone || held) return
+    openContextMenu(e, [
+      { id: 'open', label: 'Open', icon: PanelRight, run: onOpen },
+      { id: 'chat', label: 'Open in chat', icon: MessageSquare, run: () => openTaskInChat(task) },
+      { id: 'archive', label: archived ? 'Unarchive' : 'Archive', icon: archived ? ArchiveRestore : Archive, divider: true, run: onArchive },
+    ])
+  }
   return (
-    <button className={`task-row${open ? ' open' : ''}`} onClick={onOpen} aria-current={open ? 'true' : undefined}>
+    <button className={`task-row${open ? ' open' : ''}`} onClick={onOpen} onContextMenu={menu} aria-current={open ? 'true' : undefined}>
       <TaskIcon state={task.state} />
       <span className="task-row-title">{taskTitle(task)}</span>
       <span className={`task-row-status${blue ? ' blue' : ''} state-${task.state}`}>{taskStatusText(task)}</span>
@@ -230,7 +245,8 @@ export function TasksPage() {
               {g.tasks.map((t) => (
                 <TaskRow key={t.key} task={t} bot={bots.find((b) => b.profile === t.profile)}
                   open={t.chatKey === current?.chatKey && !t.key.startsWith('held-')} archived={g.section === 'archived'}
-                  onOpen={() => { if (!t.key.startsWith('held-')) { setOpenKey(t.chatKey); void loadChat(t.chatKey) } }} />
+                  onOpen={() => { if (!t.key.startsWith('held-')) { setOpenKey(t.chatKey); void loadChat(t.chatKey) } }}
+                  onArchive={() => toggleArchive(t)} />
               ))}
             </section>
           ))}

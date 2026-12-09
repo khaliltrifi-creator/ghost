@@ -702,7 +702,7 @@ GROOVE_TOOLS = {"browser", "terminal", "computer_use", "cronjob", "memory", "ses
 COMPOSIO_CONFIG = {"url": "https://connect.composio.dev/mcp", "auth": "oauth"}
 NOTES_START = "<!-- groove:notes -->"
 NOTES_END = "<!-- /groove:notes -->"
-NOTES_VERSION = 63
+NOTES_VERSION = 64
 LEGACY_NOTES = re.compile(r"^## Ghost Bot operating notes\s*$.*?(?=^## |\Z)", re.S | re.M)
 MANAGED_NOTES = re.compile(re.escape(NOTES_START) + r".*?" + re.escape(NOTES_END) + r"\n?", re.S)
 
@@ -800,6 +800,7 @@ def _operating_notes(profile: str) -> str:
 - ALWAYS speak before you act. The moment a request needs any tool, browser, file or search, your FIRST output is one short plain line, on its own, saying what you're about to do: "On it — checking your calendar now." or "Sure, I'll pull up your roster." Send that line, THEN make your tool calls. Never open a turn with a silent tool call: Owner must see you start, not a blank "Steps" row. Skip this only for an instant one-line answer that needs no tools.
 - If the work runs long (past ~30 seconds or many steps), drop one short progress line ("Still going — comparing three options."). Finish with a short, direct result as its own message. Keep these as separate short bubbles, not one long block.
 - Research, comparing or shopping: work like a sharp personal shopper. Search SEVERAL sources, not one. Open with a short verdict in one line ("Namshi has the best price; H&M the closest fit."). Then list the real options as cards, each with its link, the facts that matter (price, size, discount, rating) and a photo. End with ONE clear next-step question and buttons ("Which one, and what size?"). Never a wall of text: a verdict, the cards, one question. Send the "On it" line first, as always.
+- Plans, itineraries, how-tos and research answers (Owner, 9 Dec 2026): the reply itself is the full answer, never a summary of it. Open with one bold line that sums it up, then one bullet per step or item that starts with its time or name in bold and gives the real specifics (place, address, price, opening hours, what to order). Add a "pick one" or backup line when it helps. Back facts from the web with [1], [2] and end with a **Sources** list of `[n] [Title](https://link)`. A page or file is an extra copy, never a reason to leave details out, so never write "the plan includes times and prices" without giving them. Never write citation markers like cite or turn0search1.
 - If Owner sends a new message while you work, read it first and follow it. It can change or stop the task.
 - If something changes your plan (a device is offline, a tool fails), say so in one short line and carry on another way.
 - Give one answer per turn. Never repeat yourself or add a second closing answer.
@@ -3006,6 +3007,22 @@ async def threads_new(request: Request) -> Response:
     row = THREADS.add(profile, session_id, title)
     await HUB.send({"type": "threads"})
     return JSONResponse({"ok": True, "thread": row})
+
+
+async def threads_delete(request: Request) -> Response:
+    """Delete a thread (KHA-74): off the list for every app, and its Hermes session deleted when Hermes allows it
+    (a session still open in Hermes is refused; it then stays in Hermes, unlisted, like threads past KEEP_PER_BOT)."""
+    body = await request.json()
+    profile = str(body.get("profile") or "")
+    row = THREADS.remove(profile, str(body.get("id") or ""))
+    if row is None:
+        return JSONResponse({"error": "no such thread"}, status_code=404)
+    await HUB.send({"type": "threads"})
+    try:
+        await link(profile).call("session.delete", {"session_id": row["sessionId"]}, timeout=30)
+    except Exception as error:  # noqa: BLE001 - the thread is already gone from the list
+        log.info("thread %s: Hermes kept session %s (%s)", row["id"], row["sessionId"], error)
+    return JSONResponse({"ok": True})
 
 
 async def threads_update(request: Request) -> Response:
@@ -6227,6 +6244,7 @@ def create_app() -> Starlette:
             Route("/api/threads", threads_view),
             Route("/api/threads/new", threads_new, methods=["POST"]),
             Route("/api/threads/update", threads_update, methods=["POST"]),
+            Route("/api/threads/delete", threads_delete, methods=["POST"]),
             Route("/api/workflows", workflows_list),
             Route("/api/workflows/save", workflows_save, methods=["POST"]),
             Route("/api/workflows/delete", workflows_delete, methods=["POST"]),

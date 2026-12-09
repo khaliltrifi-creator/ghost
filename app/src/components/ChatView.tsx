@@ -35,6 +35,7 @@ import { RelayPill, RelayView } from './RelayView'
 import type { AssistantItem, Bot, IncomingItem, Item, Reaction, ToolItem, UserItem } from '../types'
 import { ask } from '../lib/ask'
 import { markDeniedSteps } from '../lib/tasks'
+import { choiceText } from '../lib/choiceText'
 
 const OWN_STEP_SLACK_S = 0.5
 
@@ -151,6 +152,13 @@ function Quote({ name, snippet, onJump }: { name: string; snippet: string; onJum
   )
 }
 
+/** A choice's name, and the short line under it when the bot wrote one ("Name — what it means", KHA-77). */
+function ChoiceLabel({ option }: { option: string }) {
+  const { label, note } = choiceText(option)
+  if (!note) return <span className="choice-text">{option}</span>
+  return <span className="choice-text with-note"><span>{label}</span><small>{note}</small></span>
+}
+
 /** Options a bot offered. Picking one sends it as your reply; the card then shows what you chose. */
 function ChoiceCard({ profile, itemId, options }: { profile: string; itemId: string; options: string[] }) {
   const chosen = useGroove((s) => {
@@ -169,7 +177,7 @@ function ChoiceCard({ profile, itemId, options }: { profile: string; itemId: str
           <button key={option} className={`choice${picked ? ' picked' : ''}`} disabled={chosen !== undefined}
             onClick={() => void send(profile, option)}>
             <span className="choice-n">{index + 1}</span>
-            <span className="choice-text">{option}</span>
+            <ChoiceLabel option={option} />
             {picked && <Check size={15} />}
           </button>
         )
@@ -245,8 +253,13 @@ const isPagePath = (p: string) => /\.page\.(tsx|jsx|json)$/i.test(p)
 /** The newest message for each page path. Null outside a chat transcript (the Tasks panel): every page card shows. */
 const LatestPages = createContext<Map<string, string> | null>(null)
 
-export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserItem | AssistantItem | IncomingItem; bot: Bot; animate: boolean }) {
+export const Bubble = memo(function Bubble({ item, bot, animate, chatKey }: {
+  item: UserItem | AssistantItem | IncomingItem; bot: Bot; animate: boolean
+  /** The chat the bubble is in: a thread's key, so Reply and picked choices stay in that thread (KHA-77). */
+  chatKey?: string
+}) {
   const profile = bot.profile
+  const chat = chatKey ?? profile
   const mine = item.kind === 'user'
   const latestPages = useContext(LatestPages)
   const role = mine ? 'user' : 'assistant'
@@ -265,8 +278,8 @@ export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserI
   const partsRef = useRef<string[]>([])
   const onReply = useCallback(() => {
     const part = partAt.current !== null ? partsRef.current[partAt.current] : undefined
-    setReply(profile, { key, name: who, snippet: part ? shortPaths(plain(part)).slice(0, 140) : snippet })
-  }, [setReply, profile, key, who, snippet])
+    setReply(chat, { key, name: who, snippet: part ? shortPaths(plain(part)).slice(0, 140) : snippet })
+  }, [setReply, chat, key, who, snippet])
   const replyToPart = (i: number) => { partAt.current = i; onReply() }
   const notePart = (event: React.PointerEvent) => {
     const at = (event.target as HTMLElement).closest<HTMLElement>('[data-part]')?.dataset.part
@@ -275,7 +288,7 @@ export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserI
   const phone = usePhoneLayout()
   // Files, pictures and drafts are replied to on their own, with the same quote as the iPhone ("📄 report.pdf").
   // The phone layout swipes instead, so there is no button there.
-  const replyWith = phone ? undefined : (quote: string) => setReply(profile, { key, name: who, snippet: quote })
+  const replyWith = phone ? undefined : (quote: string) => setReply(chat, { key, name: who, snippet: quote })
   const [card, setCard] = useState(false)
   const [forward, setForward] = useState(false)
   const presenting = useRef(false)
@@ -452,7 +465,7 @@ export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserI
             const products = cards.filter((x): x is Extract<RichCard, { kind: 'product' }> => x.kind === 'product')
             return (
               <div key={i} className="bubble-row rich-card-row product-carousel-row">
-                <ProductCarousel cards={products} onReply={phone ? undefined : (p) => setReply(profile, { key, name: who, snippet: cardSnippet([p]) })} />
+                <ProductCarousel cards={products} onReply={phone ? undefined : (p) => setReply(chat, { key, name: who, snippet: cardSnippet([p]) })} />
               </div>
             )
           }
@@ -461,19 +474,19 @@ export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserI
           return (
             <div key={i} className="bubble-row rich-card-row">
               <RichCards cards={[c]} />
-              {!phone && <button className="msg-action card-reply" onClick={() => setReply(profile, { key, name: who, snippet: cardSnippet([c]) })} aria-label="Reply to this card">
+              {!phone && <button className="msg-action card-reply" onClick={() => setReply(chat, { key, name: who, snippet: cardSnippet([c]) })} aria-label="Reply to this card">
                 <CornerUpLeft size={15} />
               </button>}
             </div>
           )
         })}
         {draft && (replyWith ? <div className="bubble-row rich-card-row">
-          <DraftCard profile={profile} itemId={item.id} draft={draft} />
+          <DraftCard profile={chat} itemId={item.id} draft={draft} />
           <button className="msg-action card-reply" onClick={() => replyWith(`\u270F\uFE0F Draft${draft.to ? ` to ${draft.to}` : ''}: ${draft.text.slice(0, 80)}`)} aria-label="Reply to this draft">
             <CornerUpLeft size={15} />
           </button>
-        </div> : <DraftCard profile={profile} itemId={item.id} draft={draft} />)}
-        {options.length > 0 && <ChoiceCard profile={profile} itemId={item.id} options={options} />}
+        </div> : <DraftCard profile={chat} itemId={item.id} draft={draft} />)}
+        {options.length > 0 && <ChoiceCard profile={chat} itemId={item.id} options={options} />}
         {madeFiles.length > 0 && (
           <div className="msg-files">
             <FileGroup files={madeFiles.map((path) => ({ name: baseName(path), url: hub.localFile(path) }))} onReply={replyWith} />
@@ -876,7 +889,7 @@ function Transcript({ bot, chatKey = bot.profile }: { bot: Bot; chatKey?: string
       case 'user':
       case 'assistant':
       case 'incoming':
-        return it.kind === 'assistant' && ((!it.text.trim() && !it.image) || it.streaming) ? null : <Bubble item={it} bot={bot} animate={animate} />
+        return it.kind === 'assistant' && ((!it.text.trim() && !it.image) || it.streaming) ? null : <Bubble item={it} bot={bot} animate={animate} chatKey={chatKey} />
       case 'meta':
         return <MetaLine item={it} />
       case 'signin':

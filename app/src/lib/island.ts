@@ -9,10 +9,17 @@ import type { ApprovalItem, Bot, ChatState } from '../types'
 import type { PendingApproval } from './approvals'
 // tasks.ts has no imports of its own, so the island's tests can load it (tests/island.test.mjs).
 import { actionChoices, chatProfile, permissionLabel, taskOf, type TextQuestion } from './tasks.ts'
+import { choiceLabel, choiceText } from './choiceText.ts'
 
 export type IslandKind = 'question' | 'permission' | 'action'
 
-export interface IslandChoice { key: string; label: string }
+/** A question's choice: its name, and the short line under it when the bot wrote one (KHA-77). */
+function islandChoice(choice: string): IslandChoice {
+  const { note } = choiceText(choice)
+  return note ? { key: choice, label: choiceLabel(choice), note } : { key: choice, label: choiceLabel(choice) }
+}
+
+export interface IslandChoice { key: string; label: string; note?: string }
 
 export interface IslandItem {
   id: string
@@ -80,7 +87,7 @@ export function islandItems(
       asks.push({
         id: item.id, kind: permission ? 'permission' : 'question', profile, chatKey, name, picture: pictureOf(profile),
         title: item.title, detail: item.detail,
-        choices: item.choices.map((c) => ({ key: c, label: permission ? permissionLabel(c) : c })),
+        choices: item.choices.map((c) => (permission ? { key: c, label: permissionLabel(c) } : islandChoice(c))),
         ts: item.ts ?? 0,
       })
     }

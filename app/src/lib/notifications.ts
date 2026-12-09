@@ -69,7 +69,7 @@ export function installServiceWorker(onOpenBot: (profile: string) => void) {
   if (pushSupport() !== 'ready') return
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
   navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data?.type === 'open-bot' && typeof event.data.profile === 'string') onOpenBot(event.data.profile)
+    if (event.data?.type === 'open-bot' && typeof event.data.profile === 'string') onOpenBot(typeof event.data.chat === 'string' ? event.data.chat : event.data.profile)
   })
 }
 

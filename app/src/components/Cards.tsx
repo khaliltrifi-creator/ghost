@@ -8,6 +8,7 @@ import type { ApprovalItem, ComputerItem, MetaItem, ToolItem } from '../types'
 import { BotChip } from './Markdown'
 import { activityFor } from '../lib/chat'
 import { withoutCiteTokens } from '../lib/citations'
+import { choiceText } from '../lib/choiceText'
 import { webUrl } from '../lib/links'
 import { agentBot } from '../lib/agents'
 
@@ -285,15 +286,18 @@ export function ApprovalCard({ item, profile }: { item: ApprovalItem; profile: s
       {settled ? (
         <div className="ask-done">
           {item.status === 'denied' ? <X size={14} /> : <Check size={14} />}
-          <span>{item.answer ? label(item.answer) : item.status}</span>
+          <span>{item.answer ? (item.ask === 'clarify' ? choiceText(item.answer).label : label(item.answer)) : item.status}</span>
         </div>
       ) : (
         <div className="ask-choices">
-          {item.choices.map((c) => (
-            <button key={c} className={`ask-choice${c === 'deny' ? ' deny' : ''}`} onClick={() => void answer(profile, item.id, c)}>
-              {label(c)}
-            </button>
-          ))}
+          {item.choices.map((c) => {
+            const text = item.ask === 'clarify' ? choiceText(c) : undefined
+            return (
+              <button key={c} className={`ask-choice${c === 'deny' ? ' deny' : ''}${text?.note ? ' with-note' : ''}`} onClick={() => void answer(profile, item.id, c)}>
+                {text ? <><span className="ask-choice-label">{text.label}{text.recommended && <em> Recommended</em>}</span>{text.note && <small>{text.note}</small>}</> : label(c)}
+              </button>
+            )
+          })}
         </div>
       )}
     </motion.div>

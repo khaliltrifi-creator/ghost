@@ -138,10 +138,10 @@ function NoticeBanner() {
           exit={reduce ? { opacity: 0 } : { y: -20, opacity: 0 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         >
-          <button className="notice-main" onClick={() => (dismiss(), void useGroove.getState().openBot(bot.profile))}>
+          <button className="notice-main" onClick={() => (dismiss(), openWhenListed(notice.chat ?? bot.profile))}>
             <Avatar bot={bot} size={38} rest />
             <span className="notice-text">
-              <span className="notice-name">{bot.name}</span>
+              <span className="notice-name">{notice.title ?? bot.name}</span>
               <span className="notice-body">{notice.text}</span>
             </span>
           </button>

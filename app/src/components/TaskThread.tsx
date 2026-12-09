@@ -49,10 +49,10 @@ function Transcript({ task, bot }: { task: BotTask; bot: Bot }) {
           switch (it.kind) {
             case 'user':
             case 'incoming':
-              row = <Bubble item={it} bot={bot} animate={false} />
+              row = <Bubble item={it} bot={bot} animate={false} chatKey={task.chatKey} />
               break
             case 'assistant':
-              row = (!it.text.trim() && !it.image) || it.streaming ? null : <Bubble item={it} bot={bot} animate={false} />
+              row = (!it.text.trim() && !it.image) || it.streaming ? null : <Bubble item={it} bot={bot} animate={false} chatKey={task.chatKey} />
               break
             case 'meta': row = <MetaLine item={it} from={task.profile} />; break
             case 'tools': row = <ToolRow tools={it.tools} />; break
@@ -84,6 +84,9 @@ function ThreadComposer({ task, name, focusKey }: { task: BotTask; name: string;
   const send = useGroove((s) => s.send)
   const answer = useGroove((s) => s.answer)
   const stop = useGroove((s) => s.stop)
+  // Reply on a message of this thread quotes it here, and goes with the next message (KHA-77).
+  const reply = useGroove((s) => s.replyTo[task.chatKey])
+  const setReply = useGroove((s) => s.setReply)
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (focusKey) box.current?.focus() }, [focusKey])
@@ -100,6 +103,12 @@ function ThreadComposer({ task, name, focusKey }: { task: BotTask; name: string;
   }
   return (
     <form className="task-reply" onSubmit={submit}>
+      {reply && (
+        <div className="task-reply-quote">
+          <span>{reply.snippet}</span>
+          <button type="button" onClick={() => setReply(task.chatKey, undefined)} aria-label={`Cancel reply to ${reply.name}`}><X size={13} /></button>
+        </div>
+      )}
       <textarea ref={box} value={text} rows={1} placeholder={ask ? 'Type your answer' : `Message ${name} in this thread`}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) submit(e) }} />

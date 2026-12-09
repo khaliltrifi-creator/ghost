@@ -21,8 +21,8 @@ function Choices({ item, onPick }: { item: IslandItem; onPick: (key: string) => 
   return (
     <div className={`island-choices ${item.kind}`}>
       {item.choices.map((c) => (
-        <button key={c.key} type="button" className={`island-choice${c.key === 'deny' ? ' deny' : ''}`} onClick={() => onPick(c.key)}>
-          {c.label}
+        <button key={c.key} type="button" className={`island-choice${c.key === 'deny' ? ' deny' : ''}${c.note ? ' with-note' : ''}`} onClick={() => onPick(c.key)}>
+          {c.note ? <><span>{c.label}</span><small>{c.note}</small></> : c.label}
         </button>
       ))}
     </div>

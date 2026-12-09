@@ -1057,6 +1057,29 @@
 .ask-choice:hover {
   background: var(--accent-bubble);
 }
+/* KHA-77: a choice with a short line under it (the bot wrote "Name\nwhat it means"). */
+.ask-choice.with-note {
+  height: auto;
+  min-height: 34px;
+  padding: 7px 14px;
+  border-radius: 12px;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  max-width: 100%;
+}
+.ask-choice-label em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-left: 4px;
+}
+.ask-choice.with-note small {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  color: var(--text-3);
+}
 .ask-choice.deny:hover {
   background: color-mix(in srgb, var(--danger) 35%, var(--surface-2));
 }

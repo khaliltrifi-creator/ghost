@@ -390,6 +390,8 @@ button.rich-card:disabled { cursor: default; }
   border: 1px solid light-dark(var(--line-strong), #353535);
 }
 .choice-text { flex: 1; min-width: 0; }
+.choice-text.with-note { display: grid; gap: 1px; }
+.choice-text.with-note small { font-size: 12px; line-height: 16px; color: var(--text-3); font-weight: 400; }
 
 /* ───────────── live work: status line with the bot's steps, tool steps ───────────── */
 .status-block { display: flex; flex-direction: column; gap: 8px; }

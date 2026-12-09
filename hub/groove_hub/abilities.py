@@ -646,8 +646,10 @@ SHARE_NOTE = ("[Groove sharing: To give the user a file, save it on this compute
 ASK_NOTE = ("[Groove questions: When you need an answer or a choice from the user before you can go on, ask with the "
             "clarify tool, not in your reply text: put all independent questions in one call, give choices whenever the "
             "answer is one of a few options (recommended first), set multi_select when several can apply, and leave "
-            "choices out only for open answers like dates or budgets. Then wait for the answers. Don't end a reply "
-            "with questions the user has to spot in the text.]")
+            "choices out only for open answers like dates or budgets. Write each choice as a short name, a new line, "
+            "then a few words on what it means or costs (like \"Old Town walk\\nTwo hours, free, starts at the "
+            "cathedral\"). Then wait for the answers. Don't end a reply with questions the user has to spot in the "
+            "text.]")
 ASK_MIN_WORDS = 4
 
 # Owner, 9 Dec 2026, comparing with OpenBot: answers should lead with a bold summary, cite sources as links, and

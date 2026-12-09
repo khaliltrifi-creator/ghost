@@ -72,7 +72,8 @@ interface State {
   homeHistory: boolean
   toast?: { id: number; text: string }
   /** A reply that arrived from a bot whose chat is not on screen (shown as a banner, per bot). */
-  notice?: { id: number; profile: string; text: string }
+  /** The in-app banner. `chat` is the chat key it opens (a thread's), `title` the name line ("Dana · Riga plan"). */
+  notice?: { id: number; profile: string; text: string; chat?: string; title?: string }
   /** Bots whose banners and system notifications are switched off. */
   muted: Record<string, boolean>
   /** Bot-to-bot conversation open over the chat (A is the open bot). */
@@ -102,7 +103,7 @@ interface State {
   createBot: (input: Record<string, unknown>) => Promise<string>
   setSections: (sections: string[]) => Promise<void>
   say: (text: string) => void
-  notify: (profile: string, text: string) => void
+  notify: (profile: string, text: string, thread?: { key: string; title: string }) => void
   setMuted: (profile: string, muted: boolean) => Promise<void>
   set: (patch: Partial<State>) => void
 }
@@ -187,22 +188,22 @@ export const useGroove = create<State>((set, get) => ({
     savePrefs(get())
   },
 
-  notify: (profile, text) => {
+  notify: (profile, text, thread) => {
     const { bots, muted } = get()
     const bot = bots.find((b) => b.profile === profile)
     if (!bot || muted[profile]) return
     const body = text.trim() || 'Sent you a message'
     const id = ++toastId
-    set({ notice: { id, profile, text: body.slice(0, 180) } })
+    set({ notice: { id, profile, text: body.slice(0, 180), ...(thread ? { chat: thread.key, title: `${bot.name} · ${thread.title}` } : {}) } })
     setTimeout(() => get().notice?.id === id && set({ notice: undefined }), 5200)
     // A browser tab without Web Push still gets a system notification while hidden. The desktop app
     // and push-subscribed devices are notified by the hub instead.
     if (!isTauri() && !pushSubscribed && document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try {
-        const n = new Notification(bot.name, { body: body.slice(0, 180), tag: `groove-${profile}`, icon: bot.avatar ? hub.media(bot.avatar) : '/icon.svg' })
+        const n = new Notification(thread ? `${bot.name} · ${thread.title}` : bot.name, { body: body.slice(0, 180), tag: `groove-${thread?.key ?? profile}`, icon: bot.avatar ? hub.media(bot.avatar) : '/icon.svg' })
         n.onclick = () => {
           window.focus()
-          void get().openBot(profile)
+          openWhenListed(thread?.key ?? profile)
           n.close()
         }
       } catch {
@@ -255,10 +256,12 @@ export const useGroove = create<State>((set, get) => ({
     hub.on(handleMessage)
     void hub.start()
     installPresence()
-    const wanted = new URLSearchParams(location.search).get('bot')
+    const query = new URLSearchParams(location.search)
+    const wanted = query.get('bot')
     if (wanted) {
       history.replaceState(history.state, '', location.pathname + location.hash)
-      openWhenListed(wanted)
+      const thread = query.get('thread')
+      openWhenListed(thread ? `${wanted}~${thread}` : wanted)
     }
     window.setInterval(() => {
       if (hub.isOpen && !hub.demo) {
@@ -731,6 +734,13 @@ function handleMessage(msg: HubMessage) {
     return
   }
   if (msg.type === 'notify') {
+    if (msg.thread) {
+      // A thread's answer (KHA-77): a banner unless that thread is on screen. The bot's own chat stays read.
+      const key = `${msg.profile}~${msg.thread}`
+      const thread = threadOf(key)
+      if (!(isChatVisible(s, msg.profile) && s.chatTab[msg.profile] === key)) s.notify(msg.profile, msg.body, { key, title: thread?.title ?? 'Thread' })
+      return
+    }
     if (!isChatVisible(s, msg.profile) && msg.profile !== boxShowing && (msg.ts == null || chatReads.received(msg.profile, msg.ts))) {
       s.set({ unread: { ...s.unread, [msg.profile]: true } })
       s.notify(msg.profile, msg.body)
@@ -886,10 +896,14 @@ function scheduleRefresh(profile: string, delay: number) {
   }, delay))
 }
 
-export function openWhenListed(profile: string, tries = 40) {
+/** Opens a bot's chat once the bot list has it. A thread's chat key ("profile~id") opens that thread (KHA-77). */
+export function openWhenListed(key: string, tries = 40) {
+  const profile = profileOf(key)
   const s = useGroove.getState()
-  if (s.bots.some((b) => b.profile === profile)) void s.openBot(profile)
-  else if (tries > 0) setTimeout(() => openWhenListed(profile, tries - 1), 300)
+  if (s.bots.some((b) => b.profile === profile)) {
+    if (key !== profile) s.set({ chatTab: { ...s.chatTab, [profile]: key } })
+    void s.openBot(profile)
+  } else if (tries > 0) setTimeout(() => openWhenListed(key, tries - 1), 300)
 }
 
 let pushSubscribed = false

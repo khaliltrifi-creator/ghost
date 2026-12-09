@@ -309,6 +309,23 @@ def bot_messages(rows: list[dict], after: int) -> list[dict]:
     return out
 
 
+def thread_news(rows: list[dict], after: int | None) -> list[dict]:
+    """A thread's replies to tell Owner about: those after `after`, or, the first time the hub sees the thread, those
+    of its latest turn (everything after Owner's last message)."""
+    if after is None:
+        after = max((int(r.get("row_id") or 0) for r in rows if r.get("role") == "user"), default=0)
+    # Every answer in a thread is for Owner, also the one a teammate's reply woke (bot_messages skips those turns,
+    # which in the bot's chat are bot-to-bot).
+    out = []
+    for row in rows:
+        rid, text = int(row.get("row_id") or 0), _text(row)
+        if row.get("role") != "assistant" or rid <= after or row.get("display_kind") == "failed_turn":
+            continue
+        if text.strip() and not re.fullmatch(r"\s*\[SILENT\]\s*", text, re.I):
+            out.append({"row": rid, "text": text, "kind": "reply", "ts": row.get("timestamp")})
+    return out
+
+
 # ---------------------------------------------------------------------------- the notifier
 
 def _read_through(profile: str) -> float:
@@ -369,6 +386,7 @@ class Notifier:
         self.last_ts: dict[str, float] = {}  # time of the newest message already notified (or read), per bot
         self.chat_ids: dict[str, str] = {}
         self.nudged: set[str] = set()
+        self._thread_checks: set[asyncio.Task] = set()
         self.wake = asyncio.Event()
         self.task: asyncio.Task | None = None
         self.log: list[dict] = _read_log()
@@ -429,6 +447,29 @@ class Notifier:
     def nudge(self, profile: str) -> None:
         self.nudged.add(profile)
         self.wake.set()
+
+    def nudge_thread(self, profile: str, thread: dict) -> None:
+        """A turn ended in one of the bot's task threads. Only "Bot Chat" was watched, so a thread's answer came with
+        no alert (KHA-77). Its new replies are told like the chat's, under the thread's title."""
+        with contextlib.suppress(RuntimeError):  # no running loop (tests)
+            task = asyncio.get_running_loop().create_task(self._check_thread(profile, thread))
+            self._thread_checks.add(task)
+            task.add_done_callback(self._thread_checks.discard)
+
+    async def _check_thread(self, profile: str, thread: dict) -> None:
+        await asyncio.sleep(1.2)  # the turn's last rows land in Hermes' store just after message.complete
+        try:
+            bot = self.link(profile)
+            history = (await bot.call("session.history", {"session_id": thread["sessionId"]}, timeout=30)).get("messages") or []
+            key = f"{profile}~{thread['id']}"
+            fresh = thread_news(history, self.last_row.get(key))
+            if not fresh:
+                return
+            self.last_row[key] = max(m["row"] for m in fresh)
+            name = next((b["name"] for b in await self.roster() if b["profile"] == profile), profile)
+            await self.deliver(profile, name, fresh, thread=thread)
+        except Exception as exc:  # noqa: BLE001 - a missed alert must not break the hub
+            log.warning("thread notify for %s failed: %s", profile, exc)
 
     def start(self) -> None:
         if not self.task:
@@ -492,17 +533,22 @@ class Notifier:
             await self.deliver(profile, name, fresh)
 
     # --- delivery
-    async def deliver(self, profile: str, name: str, fresh: list[dict]) -> None:
+    async def deliver(self, profile: str, name: str, fresh: list[dict], thread: dict | None = None) -> None:
         latest = fresh[-1]
         body = clean(latest["text"]) or "Sent you a message"
         if len(fresh) > 1:
             body = f"{body} (+{len(fresh) - 1} more)"
-        record = {"ts": time.time(), "profile": profile, "title": name, "body": body, "kind": latest["kind"], "sent": []}
+        # A thread's alert names the thread ("Dana · Riga day plan") and opens it (KHA-77).
+        title = f"{name} · {thread['title']}" if thread else name
+        chat = f"{profile}~{thread['id']}" if thread else profile
+        extra = {"thread": thread["id"]} if thread else {}
+        record = {"ts": time.time(), "profile": profile, "title": title, "body": body, "kind": latest["kind"], "sent": [], **extra}
         if self.store.data["muted"].get(profile):
             record["sent"].append("muted")
         else:
             # Each client suppresses its own banner when the conversation is visible.
-            await self.hub.send({"type": "notify", "profile": profile, "title": name, "body": body, "kind": latest["kind"], "ts": latest.get("ts")})
+            await self.hub.send({"type": "notify", "profile": profile, "title": title, "body": body, "kind": latest["kind"],
+                                 "ts": latest.get("ts"), **extra})
             if self.presence:
                 record["sent"].append("in-app banner")
             # While the owner is actively using one device, the in-app banner there is enough: no Windows toast, push
@@ -520,12 +566,13 @@ class Notifier:
                 record["sent"].append(f"quiet ({active} in use)")
             else:
                 if DESKTOP and self.store.data.get("desktop", True):
-                    code, out = await desktop_notify(profile, name, body)
+                    code, out = await desktop_notify(profile, title, body)
                     record["sent"].append(DESKTOP if code == 0 else f"{DESKTOP} failed: {out[:120]}")
-                record["sent"] += await self.push_all({"title": name, "body": body, "profile": profile,
-                                                        "url": f"/?bot={profile}", "tag": f"groove-{profile}"},
+                url = f"/?bot={profile}" + (f"&thread={thread['id']}" if thread else "")
+                record["sent"] += await self.push_all({"title": title, "body": body, "profile": profile, "chat": chat,
+                                                        "url": url, "tag": f"groove-{chat}"},
                                                        skip=self._visible_push_endpoints())
-                record["sent"] += await self.ntfy({"title": name, "body": body, "profile": profile})
+                record["sent"] += await self.ntfy({"title": title, "body": body, "profile": profile})
         record["presence"] = self.presence_summary()  # who was connected when this was decided, for debugging
         self.log = (self.log + [record])[-40:]
         _write_log(self.log)

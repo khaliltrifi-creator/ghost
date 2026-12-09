@@ -13,6 +13,7 @@ import { useGroove } from '../lib/store'
 import { useApprovals } from '../lib/approvalsLive'
 import { approvalHeadline, type PendingApproval } from '../lib/approvals'
 import { actionChoices, choiceAt, choiceLetter, permissionLabel } from '../lib/tasks'
+import { choiceText } from '../lib/choiceText'
 import type { ApprovalItem } from '../types'
 
 interface Option { key: string; label: string; hint?: string; deny?: boolean }
@@ -42,7 +43,10 @@ function AskBody({ item, profile, name, active, step, onTypeAnswer }: {
   const permission = item.ask === 'approval'
   const options: Option[] = permission
     ? item.choices.map((c) => ({ key: c, label: permissionLabel(c), deny: c === 'deny' }))
-    : item.choices.map((c) => ({ key: c, label: c }))
+    : item.choices.map((c) => {
+      const { label, note, recommended } = choiceText(c)
+      return { key: c, label: recommended ? `${label} (Recommended)` : label, hint: note || undefined }
+    })
   const send = (keys: ReadonlySet<string>) => {
     if (!keys.size) return
     void answer(profile, item.id, [...keys].join(', '))

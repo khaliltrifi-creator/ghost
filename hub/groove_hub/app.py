@@ -337,6 +337,12 @@ def _own_reply(messages: list[dict]) -> dict | None:
     return found
 
 
+def in_thread(profile: str, session_id: str) -> bool:
+    """True when a session is one of the bot's task threads, not its "Bot Chat" (KHA-77: a thread's messages were set
+    as the bot's preview in the bot list). Events carry the live id, the thread list the stored one."""
+    return thread_of_session(profile, session_id) is not None
+
+
 async def _remember_if_own(profile: str, text: str) -> None:
     with contextlib.suppress(Exception):
         bot = link(profile)
@@ -352,7 +358,7 @@ def _watch_replies(profile: str, event: dict) -> None:
     if event.get("type") == "message.complete":
         payload = event.get("payload") if isinstance(event.get("payload"), dict) else event
         text = str(payload.get("text") or payload.get("content") or "")
-        if text.strip():
+        if text.strip() and not in_thread(profile, str(event.get("session_id") or "")):
             with contextlib.suppress(RuntimeError):  # no running loop (tests)
                 task = asyncio.get_running_loop().create_task(_remember_if_own(profile, text))
                 _PREVIEW_SENDS.add(task)
@@ -2600,7 +2606,8 @@ async def chat_send(request: Request) -> Response:
         if FOLLOW_UP.search(text):
             final += "\n\n" + CONTINUITY_NOTE
     input_id = secrets.token_hex(16)
-    remember_reply(profile, text if text.strip() else ("Sent an attachment" if attachments else ""))
+    if not in_thread(profile, session_id):  # a thread's message is not the bot chat's latest (KHA-77)
+        remember_reply(profile, text if text.strip() else ("Sent an attachment" if attachments else ""))
 
     async def submit() -> None:
         try:
@@ -5415,6 +5422,31 @@ async def _notify_roster() -> list[dict]:
 NOTIFIER = notify.Notifier(HUB, link, _notify_roster)
 
 
+def thread_of_session(profile: str, session_id: str) -> dict | None:
+    """The task thread a session belongs to, from the live id an event carries or the stored one."""
+    if not session_id:
+        return None
+    rows = THREADS.of(profile)
+    hit = next((t for t in rows if t["sessionId"] == session_id), None)
+    if hit is None:
+        with contextlib.suppress(Exception):
+            stored = link(profile).stored_id(session_id)
+            hit = next((t for t in rows if t["sessionId"] == stored), None)
+    return hit
+
+
+def _watch_notify(profile: str, event: dict) -> None:
+    """A finished turn may be news: the bot's chat is read by the notifier's watch, a thread's turn on its own
+    (KHA-77: threads gave no alerts)."""
+    if event.get("type") != "message.complete":
+        return
+    thread = thread_of_session(profile, str(event.get("session_id") or ""))
+    if thread is None:
+        NOTIFIER.nudge(profile)
+    elif not thread.get("archived"):
+        NOTIFIER.nudge_thread(profile, thread)
+
+
 async def _workflow_notify(title: str, body: str) -> None:
     """A workflow's Output step or approval question: the same devices a bot's reply reaches."""
     sent = []
@@ -6064,7 +6096,7 @@ async def lifespan(_app):
     link("default")  # the roster comes from the default profile's connection
     with contextlib.suppress(Exception):
         abilities.refresh_hook_file()
-    HUB.watchers.append(lambda profile, event: event.get("type") == "message.complete" and NOTIFIER.nudge(profile))
+    HUB.watchers.append(_watch_notify)
     NOTIFIER.start()
     WORKFLOWS.start()
     with contextlib.suppress(Exception):

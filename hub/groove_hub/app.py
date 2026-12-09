@@ -3045,7 +3045,7 @@ _NAMING: set[asyncio.Task] = set()  # keeps the naming tasks alive until they fi
 
 
 def _name_later(profile: str, row: dict | None, request_text: str) -> None:
-    if row and request_text.strip() and clean_title(request_text) != "New task":
+    if row and request_text.strip() and clean_title(request_text) not in ("New thread", "New task"):
         task = asyncio.get_running_loop().create_task(_name_thread(profile, row["id"], request_text))
         _NAMING.add(task)
         task.add_done_callback(_NAMING.discard)

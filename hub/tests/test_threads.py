@@ -4,7 +4,7 @@ from groove_hub.threads import Threads, clean_title, KEEP_PER_BOT
 
 def test_title_is_the_first_line_shortened():
     assert clean_title("  Book a table\nfor two at 8") == "Book a table"
-    assert clean_title("") == "New task"
+    assert clean_title("") == "New thread"
     long = clean_title("x " * 200)
     assert len(long) <= 120 and long.endswith("…")
 

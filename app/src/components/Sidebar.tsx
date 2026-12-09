@@ -306,7 +306,7 @@ export function Sidebar() {
         <div className="sidebar-actions no-drag">
           {/* The phone has no side column, so Tasks sits here (KHA-71); the PC hides it beside the canvas button. */}
           <button className="icon-btn sidebar-canvas sidebar-tasks" onClick={() => set({ page: 'tasks' })}
-            aria-label={waiting ? `Tasks, ${waiting} waiting for you` : 'Tasks'} title="Tasks">
+            aria-label={waiting ? `Threads, ${waiting} waiting for you` : 'Threads'} title="Threads">
             <ListChecks size={17} strokeWidth={2.2} />
             {waiting > 0 && <span className="rail-badge" aria-hidden="true">{waiting > 9 ? '9+' : waiting}</span>}
           </button>

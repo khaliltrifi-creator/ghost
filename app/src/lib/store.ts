@@ -364,7 +364,7 @@ export const useGroove = create<State>((set, get) => ({
       return
     }
     const thread = isThreadKey(profile) ? threadOf(profile) : undefined
-    if (thread && thread.title === 'New task' && trimmed && chat.items.filter((i) => i.kind === 'user').length <= 1) {
+    if (thread && (thread.title === 'New thread' || thread.title === 'New task') && trimmed && chat.items.filter((i) => i.kind === 'user').length <= 1) {
       void useThreads.getState().update(profileOf(profile), thread.id, { title: trimmed, auto: true }).catch(() => {})
     }
     const reply = get().replyTo[profile]

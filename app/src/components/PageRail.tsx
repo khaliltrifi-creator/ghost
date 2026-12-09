@@ -12,7 +12,7 @@ interface RailItem { page: Page; label: string; icon: LucideIcon }
 
 const ITEMS: readonly RailItem[] = [
   { page: 'chat', label: 'Bots', icon: MessagesSquare },
-  { page: 'tasks', label: 'Tasks', icon: ListChecks },
+  { page: 'tasks', label: 'Threads', icon: ListChecks },
   { page: 'workflows', label: 'Workflows', icon: Workflow },
   { page: 'canvas', label: 'Canvas', icon: Network },
   { page: 'skills', label: 'Skills', icon: Sparkles },

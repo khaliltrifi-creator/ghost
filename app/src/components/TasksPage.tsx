@@ -86,7 +86,7 @@ function BotPicker({ bots, value, onChange }: { bots: Bot[]; value: string; onCh
   return (
     <div className="task-picker" ref={wrap}>
       <button type="button" className="task-picker-btn" onClick={() => { setOpen(!open); setQuery('') }} aria-haspopup="listbox" aria-expanded={open}
-        aria-label={`Start the task with ${bot?.name ?? 'a bot'}`}>
+        aria-label={`Start the thread with ${bot?.name ?? 'a bot'}`}>
         {bot && <Avatar bot={bot} size={16} rest />}
         <span>{bot?.name ?? 'Pick a bot'}</span>
         <ChevronDown size={13} style={{ transform: open ? 'rotate(180deg)' : undefined }} />
@@ -135,7 +135,7 @@ function StartBox({ bots, profile, setProfile }: { bots: Bot[]; profile: string;
     <form className="task-start" onSubmit={submit}>
       <BotPicker bots={bots} value={profile} onChange={setProfile} />
       <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)}
-        placeholder={listening ? 'Listening…' : voice.status === 'transcribing' ? 'Writing down what you said…' : 'Describe the task'}
+        placeholder={listening ? 'Listening…' : voice.status === 'transcribing' ? 'Writing down what you said…' : 'Start a new thread'}
         aria-label="What do you want to get done?"
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey) submit(e)
@@ -143,11 +143,11 @@ function StartBox({ bots, profile, setProfile }: { bots: Bot[]; profile: string;
         }} />
       <button type="button" className={`task-mic${listening ? ' on' : ''}`} disabled={!profile || voice.status === 'transcribing'}
         onClick={() => void (listening ? voice.finish('stop') : voice.start())}
-        aria-label={listening ? 'Stop and write it down' : 'Speak the task'} title={listening ? 'Stop (Esc throws it away)' : 'Speak the task'}>
+        aria-label={listening ? 'Stop and write it down' : 'Speak the message'} title={listening ? 'Stop (Esc throws it away)' : 'Speak the message'}>
         {voice.status === 'transcribing' || voice.status === 'starting' ? <span className="spinner sm" />
           : listening ? <Square size={12} fill="currentColor" /> : <Mic size={16} />}
       </button>
-      <button type="submit" className="task-send" disabled={!text.trim() || !profile} aria-label="Start task"><ArrowUp size={16} /></button>
+      <button type="submit" className="task-send" disabled={!text.trim() || !profile} aria-label="Start thread"><ArrowUp size={16} /></button>
     </form>
   )
 }
@@ -233,7 +233,7 @@ export function TasksPage() {
         {/* The phone has no side column: a back button to the bots. */}
         <header className="tasks-phone-head">
           <button className="icon-btn" onClick={() => set({ page: 'chat', mobileView: 'list' })} aria-label="Back to bots"><ChevronLeft size={20} /></button>
-          <h2>Tasks</h2>
+          <h2>Threads</h2>
         </header>
         <div className={`tasks-col${empty ? ' empty' : ''}`}>
           {empty && <h1 className="tasks-hello">What do you want to get done?</h1>}

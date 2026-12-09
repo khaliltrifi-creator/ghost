@@ -26,7 +26,7 @@ def clean_title(text: str) -> str:
     """The first line of the request, shortened: the thread's name until someone renames it."""
     line = next((l.strip() for l in str(text or "").splitlines() if l.strip()), "")
     line = " ".join(line.split())
-    return (line[: TITLE_MAX - 1].rstrip() + "…") if len(line) > TITLE_MAX else line or "New task"
+    return (line[: TITLE_MAX - 1].rstrip() + "…") if len(line) > TITLE_MAX else line or "New thread"
 
 
 # KHA-75 (Owner, 9 Dec 2026): "make the bot name those threads or tasks a bit shorter", "just the small model could

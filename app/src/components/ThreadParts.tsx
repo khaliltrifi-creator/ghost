@@ -26,7 +26,7 @@ export function openThreadTab(profile: string, key: string) {
 export async function newThreadWith(profile: string) {
   const state = useGroove.getState()
   try {
-    const key = await useThreads.getState().create(profile, 'New task')
+    const key = await useThreads.getState().create(profile, 'New thread')
     openThreadTab(profile, key)
     state.set({ page: 'chat', mobileView: 'chat' })
     void state.openBot(profile)
@@ -83,7 +83,7 @@ function threadActions(bot: Bot, thread: Thread, isOpen: boolean, rename?: () =>
           .catch((e: Error) => say(`Thread not ${thread.archived ? 'restored' : 'archived'}: ${e.message}`))
       } },
     { id: 'delete', label: 'Delete', icon: Trash2, danger: true,
-      run: () => void ask(`Delete the thread "${thread.title}"? Its messages go from ${bot.name}'s chat and from Tasks.`, { confirm: 'Delete', danger: true })
+      run: () => void ask(`Delete the thread "${thread.title}"? Its messages go from ${bot.name}'s chat and from Threads.`, { confirm: 'Delete', danger: true })
         .then((yes) => {
           if (!yes) return
           if (useGroove.getState().chatTab[bot.profile] === key) close()

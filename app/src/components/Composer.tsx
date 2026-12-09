@@ -57,13 +57,15 @@ const TIERS: { id: Tier; label: string; hint: string; icon: typeof Zap }[] = [
   { id: 'deep', label: 'Deep', hint: 'Reasoning on the frontier model', icon: Brain },
 ]
 
-export function Composer({ bot }: { bot: Bot }) {
+export function Composer({ bot, chatKey = bot.profile }: { bot: Bot; chatKey?: string }) {
   const profile = bot.profile
+  // Messages, replies and drafts belong to the open chat: the bot's own or one of its task threads.
+  const key = chatKey
   const send = useGroove((s) => s.send)
   const stop = useGroove((s) => s.stop)
   const say = useGroove((s) => s.say)
-  const status = useGroove((s) => s.chats[profile]?.status ?? 'idle')
-  const reply = useGroove((s) => s.replyTo[profile])
+  const status = useGroove((s) => s.chats[key]?.status ?? 'idle')
+  const reply = useGroove((s) => s.replyTo[key])
   const setReply = useGroove((s) => s.setReply)
   const [suggest, setSuggest] = useState<Suggest | null>(null)
   const [files, setFiles] = useState<Attachment[]>([])
@@ -156,7 +158,7 @@ export function Composer({ bot }: { bot: Bot }) {
           heading: false, blockquote: false, bulletList: false, orderedList: false, listItem: false, codeBlock: false,
           horizontalRule: false, bold: false, italic: false, strike: false, code: false, link: false, underline: false,
         }),
-        Placeholder.configure({ placeholder: `${phone ? 'Ask' : 'Message'} ${bot.name}` }),
+        Placeholder.configure({ placeholder: `${phone ? 'Ask' : 'Message'} ${bot.name}${key !== profile ? ' in this thread' : ''}` }),
         Mention.configure({
           HTMLAttributes: { class: 'mention' },
           renderText: ({ node }) => `@${node.attrs.id}`,
@@ -227,16 +229,16 @@ export function Composer({ bot }: { bot: Bot }) {
           return true
         },
       },
-      content: draftToDoc(useGroove.getState().drafts[profile] ?? ''),
+      content: draftToDoc(useGroove.getState().drafts[key] ?? ''),
       onUpdate: ({ editor }) => {
         setEmpty(editor.isEmpty)
         const text = editor.getText({ blockSeparator: '\n' })
         const s = useGroove.getState()
-        if ((s.drafts[profile] ?? '') !== text) s.set({ drafts: { ...s.drafts, [profile]: text } })
+        if ((s.drafts[key] ?? '') !== text) s.set({ drafts: { ...s.drafts, [key]: text } })
       },
       onCreate: ({ editor }) => setEmpty(editor.isEmpty),
     },
-    [profile, phone, bot.name],
+    [key, phone, bot.name],
   )
 
   const addFiles = useCallback(
@@ -288,10 +290,10 @@ export function Composer({ bot }: { bot: Bot }) {
       return
     }
     phoneHaptic('light')
-    void send(profile, text, { tier: tier === 'auto' ? undefined : tier, attachments: files })
+    void send(key, text, { tier: tier === 'auto' ? undefined : tier, attachments: files })
     editor.commands.clearContent(true)
     setFiles([])
-  }, [editor, files, busy, send, profile, tier, say, bot.name, reply])
+  }, [editor, files, busy, send, key, tier, say, bot.name, reply])
   submitRef.current = submit
 
   useEffect(() => {
@@ -303,7 +305,7 @@ export function Composer({ bot }: { bot: Bot }) {
     if (phone) return
     const t = setTimeout(() => editor?.commands.focus('end', { scrollIntoView: false }), 30)
     return () => clearTimeout(t)
-  }, [profile, editor, phone])
+  }, [key, editor, phone])
 
   useEffect(() => {
     if (reply && !phone) editor?.commands.focus('end', { scrollIntoView: false })
@@ -416,7 +418,7 @@ export function Composer({ bot }: { bot: Bot }) {
             <motion.div className="composer-reply" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.1 }}>
               <div className="reply-chip">
                 <span className="reply-snip">{reply.snippet}</span>
-                <button className="reply-x" onClick={() => setReply(profile, undefined)} aria-label={`Cancel reply to ${reply.name}`}>
+                <button className="reply-x" onClick={() => setReply(key, undefined)} aria-label={`Cancel reply to ${reply.name}`}>
                   <X size={15} />
                 </button>
               </div>
@@ -550,7 +552,7 @@ export function Composer({ bot }: { bot: Bot }) {
           </button>}
           <AnimatePresence mode="popLayout" initial={false}>
             {busy && !hasContent ? (
-              <motion.button key="stop" className="round-btn solid" onClick={() => void stop(profile)} aria-label="Stop" initial={false}>
+              <motion.button key="stop" className="round-btn solid" onClick={() => void stop(key)} aria-label="Stop" initial={false}>
                 <Square size={11} fill="currentColor" strokeWidth={0} />
               </motion.button>
             ) : hasContent ? (

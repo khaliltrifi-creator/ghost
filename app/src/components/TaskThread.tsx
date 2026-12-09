@@ -26,7 +26,7 @@ function dayLine(ts?: number): string {
 }
 
 function Transcript({ task, bot }: { task: BotTask; bot: Bot }) {
-  const chat = useGroove((s) => s.chats[task.profile])
+  const chat = useGroove((s) => s.chats[task.chatKey])
   const send = useGroove((s) => s.send)
   const scroller = useRef<HTMLDivElement>(null)
   // Waiting permissions and questions are in the "needs you" card below, not in the chat.
@@ -53,14 +53,14 @@ function Transcript({ task, bot }: { task: BotTask; bot: Bot }) {
             case 'meta': row = <MetaLine item={it} />; break
             case 'tools': row = <ToolRow tools={it.tools} />; break
             case 'computer': row = <ComputerCard item={it} />; break
-            case 'approval': row = <ApprovalCard item={it} profile={task.profile} />; break
+            case 'approval': row = <ApprovalCard item={it} profile={task.chatKey} />; break
             case 'error':
               row = (
                 <div className="error-line">
                   <TriangleAlert size={14} />
                   <span className="selectable">{it.text}</span>
                   {task.state === 'failed' && index === rows.length - 1 && task.request && (
-                    <button type="button" className="task-retry" onClick={() => void send(task.profile, task.request)}>
+                    <button type="button" className="task-retry" onClick={() => void send(task.chatKey, task.request)}>
                       <RotateCcw size={13} /> Retry
                     </button>
                   )}
@@ -90,8 +90,8 @@ function ThreadComposer({ task, name, focusKey }: { task: BotTask; name: string;
     event.preventDefault()
     const value = text.trim()
     if (!value) return
-    if (ask) void answer(task.profile, ask.id, value)
-    else void send(task.profile, value)
+    if (ask) void answer(task.chatKey, ask.id, value)
+    else void send(task.chatKey, value)
     setText('')
   }
   return (
@@ -100,7 +100,7 @@ function ThreadComposer({ task, name, focusKey }: { task: BotTask; name: string;
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) submit(e) }} />
       {working && !text.trim()
-        ? <button className="task-send" type="button" onClick={() => void stop(task.profile)} aria-label="Stop"><Square size={11} fill="currentColor" /></button>
+        ? <button className="task-send" type="button" onClick={() => void stop(task.chatKey)} aria-label="Stop"><Square size={11} fill="currentColor" /></button>
         : <button className="task-send" type="submit" disabled={!text.trim()} aria-label="Send"><ArrowUp size={16} /></button>}
     </form>
   )
@@ -115,7 +115,11 @@ export function TaskThread({ task, bot, archived, onArchive, onClose }: {
   // The step a permission waits on: the command of the tool call still running.
   const running = [...task.turn].reverse().find((i) => i.kind === 'tool' && i.status === 'running')
   const step = running?.kind === 'tool' ? String(running.args?.command ?? running.args?.path ?? running.label ?? '') || undefined : undefined
-  const openInChat = () => { set({ page: 'chat', mobileView: 'chat' }); void openBot(task.profile) }
+  const openInChat = () => {
+    // Opens the bot's chat on this task's tab (the bot's own chat for a task that started there).
+    set({ page: 'chat', mobileView: 'chat', chatTab: { ...useGroove.getState().chatTab, [task.profile]: task.chatKey } })
+    void openBot(task.profile)
+  }
   return (
     <section className="task-panel" aria-label={taskTitle(task)} style={accentVars(bot) as CSSProperties}>
       <header className="task-panel-head">
@@ -129,7 +133,7 @@ export function TaskThread({ task, bot, archived, onArchive, onClose }: {
       </header>
       <Transcript task={task} bot={bot} />
       <div className="task-foot">
-        <NeedsYouCard profile={task.profile} name={bot.name} asks={task.asks} step={step} onTypeAnswer={() => setFocusKey((n) => n + 1)} />
+        <NeedsYouCard profile={task.chatKey} actionsOf={task.pending ? task.profile : undefined} name={bot.name} asks={task.asks} step={step} onTypeAnswer={() => setFocusKey((n) => n + 1)} />
         <ThreadComposer task={task} name={bot.name} focusKey={focusKey} />
       </div>
     </section>

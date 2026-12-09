@@ -47,6 +47,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from . import HUB_VERSION, abilities, addons, cards, catalog, code_updates, desktop, knowledge_index, login_keeper, login_sync, local_models, mac_notify, memory_keeper, notify, phone_updates, previews, router, runaway, songs, souls, spend, store, stt, takeover, usage, vault
 from . import guard as action_guard
 from . import agent_bridge, approvals, history_pages
+from .threads import SESSION_PREFIX, Threads
 from .avatar_color import avatar_color
 from .config import (tls_context, AVATAR_DIR, DIST, HERMES_EXE, HERMES_HOME, LLAMACPP_ENABLED, LLAMACPP_URL, OLLAMA_URL, STATE, STATE_DIR, UPLOAD_DIR,
                      load_seed, profile_home)
@@ -2977,6 +2978,45 @@ async def chat_new(request: Request) -> Response:
     if not (snap.get("messages") or []):
         return JSONResponse({"ok": True, "note": "already empty"})
     return JSONResponse({"ok": True, "session": await _fresh_bot_chat(bot, snap, stored)})
+
+
+THREADS = Threads()
+
+
+async def _known_profile(profile: str) -> bool:
+    return any(r["name"] == profile for r in await roster_rows(include_sessions=False))
+
+
+async def threads_view(request: Request) -> Response:
+    """Every bot's task threads (KHA-71): {threads: {profile: [{id, sessionId, title, created, archived?}]}}."""
+    return JSONResponse({"threads": THREADS.all()})
+
+
+async def threads_new(request: Request) -> Response:
+    """Open a new thread with a bot: its own Hermes session, so it runs beside the bot's chat and other threads."""
+    body = await request.json()
+    profile, title = str(body.get("profile") or ""), str(body.get("title") or "")
+    if not await _known_profile(profile):
+        return JSONResponse({"error": "unknown bot"}, status_code=404)
+    made = await link(profile).call("session.create", {"title": SESSION_PREFIX + secrets.token_hex(4), "hidden": True,
+                                                       "follow_profile_config": True}, timeout=60)
+    session_id = made.get("stored_session_id") or made.get("session_id")
+    if not session_id:
+        return JSONResponse({"error": "Hermes did not open a session"}, status_code=502)
+    row = THREADS.add(profile, session_id, title)
+    await HUB.send({"type": "threads"})
+    return JSONResponse({"ok": True, "thread": row})
+
+
+async def threads_update(request: Request) -> Response:
+    """Rename or archive a thread. The messages stay in Hermes either way."""
+    body = await request.json()
+    fields = {k: body[k] for k in ("title", "archived") if k in body}
+    row = THREADS.update(str(body.get("profile") or ""), str(body.get("id") or ""), **fields)
+    if row is None:
+        return JSONResponse({"error": "no such thread"}, status_code=404)
+    await HUB.send({"type": "threads"})
+    return JSONResponse({"ok": True, "thread": row})
 
 
 async def _archive_one(profile: str, folder: Path, clear: bool) -> dict:
@@ -6184,6 +6224,9 @@ def create_app() -> Starlette:
             Route("/api/providers/key/save", provider_key_save, methods=["POST"]),
             Route("/api/browser-stealth", browser_stealth_view, methods=["GET", "POST"]),
             Route("/api/chat/send", chat_send, methods=["POST"]),
+            Route("/api/threads", threads_view),
+            Route("/api/threads/new", threads_new, methods=["POST"]),
+            Route("/api/threads/update", threads_update, methods=["POST"]),
             Route("/api/workflows", workflows_list),
             Route("/api/workflows/save", workflows_save, methods=["POST"]),
             Route("/api/workflows/delete", workflows_delete, methods=["POST"]),

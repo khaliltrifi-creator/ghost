@@ -85,5 +85,16 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
   `NeedsYouCard.tsx`, `TaskIcon.tsx`, `styles/tasks.css`. Our screenshots: `docs/openbot-ref/20-…24-ours-*.jpg`.
   Not like OpenBot yet: no mic in the start box, titles are the request text (OpenBot's bot writes a short title),
   and one task per bot.
-- Parallel tasks per bot (a Hermes session per task, chat tabs): next step after khalil reviews the page.
+- **Parallel task threads (KHA-71, 9 Dec 2026).** Each task started on the Tasks page (or with + in a bot's tab row) is
+  its own hidden Hermes session titled "Task: …", so one bot runs several tasks at once. The hub lists them in
+  `threads.json` in the state folder (`hub/groove_hub/threads.py`, `/api/threads`, `/api/threads/new`,
+  `/api/threads/update` for rename and archive; a `threads` socket message tells every app to reload). In the app a
+  chat is found by its chat key: the profile for the bot's own chat, `profile~threadId` for a thread
+  (`lib/threads.ts`); `lib/store.ts` sends Hermes calls to `profileOf(key)` and routes events by session id. A bot
+  with threads gets a tab row under its name in the chat (Chat, each thread, +). Bot-to-bot messages, memory,
+  reactions and unread marks still use "Bot Chat" only. Tested on 7431: two Charles tasks ran at once, a follow-up in
+  a thread tab, + made a thread named from its first message, the bot's own chat stayed clean.
+  Known gaps: thread replies set the bot list preview; notifications still come only from Bot Chat; replying to a
+  message inside a thread tab quotes into the bot's chat. Phone design of the tabs and Tasks page: to discuss with
+  khalil.
 - Approvals, voice and the iPhone on Hermes 1.0 have not had a full test yet.

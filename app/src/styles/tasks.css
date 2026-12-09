@@ -141,3 +141,20 @@
 .rail-me[aria-current='page'] .me-badge, .rail-me:hover .me-badge { box-shadow: 0 0 0 2px var(--line-strong); }
 /* The sidebar's "You" row left with KHA-72; on a wide window nothing else is in its foot. */
 @media (min-width: 721px) { .sidebar-foot { display: none; } }
+
+/* A bot's chat and its task threads as tabs under the chat's title (KHA-71). Only drawn once a bot has threads. */
+.chat-tabs { position: absolute; top: 58px; left: 0; right: 0; z-index: 5; display: flex; justify-content: center; gap: 4px;
+  padding: 0 14px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+.chat-tabs::-webkit-scrollbar { display: none; }
+.chat-tab { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 190px; padding: 0 10px;
+  border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--text-3); font-size: 12.5px; flex: none; }
+.chat-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-tab:hover { color: var(--text); background: var(--row-hover); }
+.chat-tab.on { color: var(--text); border-color: var(--line-strong); background: var(--surface); }
+.chat-tab.new { padding: 0 8px; }
+.chat-tab .task-icon { color: inherit; }
+.chat:has(.chat-tabs) .transcript-inner { padding-top: 104px; }
+@media (max-width: 720px) {
+  .chat-tabs { justify-content: flex-start; top: 64px; }
+}

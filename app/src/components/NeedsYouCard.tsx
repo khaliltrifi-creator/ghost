@@ -122,13 +122,17 @@ function ActionBody({ item, name }: { item: PendingApproval; name: string }) {
   )
 }
 
-export function NeedsYouCard({ profile, name, asks, step, onTypeAnswer }: {
+export function NeedsYouCard({ profile, name, asks, step, actionsOf, onTypeAnswer }: {
+  /** The chat the questions are in (a profile, or a thread's key). */
   profile: string; name: string; asks: ApprovalItem[]
+  /** The bot whose hub approvals ("send this email?") this task shows, if they belong to it. */
+  actionsOf?: string
   /** The exact command or step a permission is for, when the chat knows it. */
   step?: string
   onTypeAnswer: () => void
 }) {
-  const actions = useApprovals((s) => s.list).filter((a) => a.profile === profile && !a.inChat)
+  const all = useApprovals((s) => s.list)
+  const actions = actionsOf ? all.filter((a) => a.profile === actionsOf && !a.inChat) : []
   const [folded, setFolded] = useState(false)
   if (!asks.length && !actions.length) return null
   const freeOnly = !actions.length && asks.every((a) => a.ask === 'clarify' && !a.choices.length)

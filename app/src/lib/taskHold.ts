@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand'
 import { useGroove } from './store'
+import { useThreads } from './threads'
 
 export const HOLD_MS = 4000
 
@@ -12,6 +13,10 @@ export interface HeldTask {
   profile: string
   text: string
   at: number
+  /** The thread it went to, once sent (each task from the Tasks page gets its own thread). */
+  chatKey?: string
+  /** Why it could not start, if it couldn't. */
+  error?: string
 }
 
 interface HoldState {
@@ -30,10 +35,16 @@ export const useTaskHold = create<HoldState>((set, get) => ({
   start: (profile, text) => {
     const task: HeldTask = { id: `held-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, profile, text, at: Date.now() }
     set({ held: [...get().held, task], last: task })
-    timers.set(task.id, window.setTimeout(() => {
+    timers.set(task.id, window.setTimeout(async () => {
       timers.delete(task.id)
-      set({ held: get().held.filter((h) => h.id !== task.id) })
-      void useGroove.getState().send(profile, text)
+      try {
+        const key = await useThreads.getState().create(profile, text)
+        set({ held: get().held.filter((h) => h.id !== task.id), last: get().last?.id === task.id ? { ...task, chatKey: key } : get().last })
+        await useGroove.getState().send(key, text)
+      } catch (error) {
+        set({ held: get().held.filter((h) => h.id !== task.id),
+          last: { ...task, error: (error as Error)?.message || 'the bot did not open a thread' } })
+      }
     }, HOLD_MS))
   },
   undo: (id) => {

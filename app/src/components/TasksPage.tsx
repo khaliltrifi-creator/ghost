@@ -4,26 +4,55 @@
  *  waits a few seconds so Undo can take it back. The data is the bots' own chats (lib/tasks.ts). */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ArrowUp, Check, ChevronDown, ChevronLeft, Search, X } from 'lucide-react'
-import { useGroove } from '../lib/store'
+import { loadChat, useGroove } from '../lib/store'
+import { threadKey, useThreads } from '../lib/threads'
 import { useApprovals } from '../lib/approvalsLive'
 import { useTaskArchive } from '../lib/taskArchive'
 import { useTaskHold, type HeldTask } from '../lib/taskHold'
-import { groupTasks, needsYouCount, SECTION_LABEL, taskOf, taskStatusText, taskTitle, type BotTask } from '../lib/tasks'
+import { groupTasks, needsYouCount, SECTION_LABEL, taskOf, taskStatusText, taskTitle, threadTaskOf, type BotTask } from '../lib/tasks'
 import { Avatar } from './Avatar'
 import { TaskIcon } from './TaskIcon'
 import { TaskThread } from './TaskThread'
 import type { Bot } from '../types'
 import '../styles/tasks.css'
 
-/** Every visible bot's task, recomputed only when chats, bots or hub approvals change. */
+const BUSY = new Set(['sending', 'thinking', 'streaming', 'stopping'])
+
+/** Every visible bot's tasks: the latest request in its chat, and each of its task threads (lib/threads.ts).
+ *  Recomputed only when chats, bots, threads or hub approvals change. */
 export function useTasks(): BotTask[] {
   const bots = useGroove((s) => s.bots)
   const chats = useGroove((s) => s.chats)
   const approvals = useApprovals((s) => s.list)
-  return useMemo(() => bots
-    .filter((b) => !b.hidden)
-    .map((b) => taskOf(chats[b.profile], approvals.filter((a) => a.profile === b.profile).length))
-    .filter((t): t is BotTask => t !== null), [bots, chats, approvals])
+  const threads = useThreads((s) => s.byProfile)
+  // Thread chats load in the background, so their state and questions show here and on the badge.
+  useEffect(() => {
+    for (const b of bots) for (const t of threads[b.profile] ?? []) {
+      const key = threadKey(b.profile, t.id)
+      if (!t.archived && !useGroove.getState().chats[key]) void loadChat(key)
+    }
+  }, [bots, threads])
+  return useMemo(() => bots.filter((b) => !b.hidden).flatMap((b) => {
+    const waiting = approvals.filter((a) => a.profile === b.profile).length
+    const own = threads[b.profile] ?? []
+    // A hub approval ("send this email?") belongs to the thread that is working, else to the bot's chat.
+    const busy = [...own].reverse().find((t) => BUSY.has(chats[threadKey(b.profile, t.id)]?.status ?? 'idle'))
+    const list = own.map((t) => threadTaskOf({ key: threadKey(b.profile, t.id), title: t.title, created: t.created },
+      chats[threadKey(b.profile, t.id)], busy?.id === t.id ? waiting : 0))
+    const main = taskOf(chats[b.profile], busy ? 0 : waiting)
+    return main ? [main, ...list] : list
+  }), [bots, chats, approvals, threads])
+}
+
+/** Archived tasks: threads carry it on the hub (every device); tasks from a bot's chat on this device. */
+export function useArchived(): ReadonlySet<string> {
+  const local = useTaskArchive((s) => s.keys)
+  const threads = useThreads((s) => s.byProfile)
+  return useMemo(() => {
+    const all = new Set(local)
+    for (const [profile, rows] of Object.entries(threads)) for (const t of rows) if (t.archived) all.add(threadKey(profile, t.id))
+    return all
+  }, [local, threads])
 }
 
 /** The number on the Tasks button: what waits for Owner to approve or answer. */
@@ -33,7 +62,7 @@ export function useNeedsYou(): number {
 
 /** A held task shown under Waiting until it goes to the bot. */
 function heldAsTask(h: HeldTask): BotTask {
-  return { profile: h.profile, key: h.id, state: 'waiting', request: h.text, from: '', answer: '', ts: h.at / 1000, turn: [], asks: [], pending: 0 }
+  return { profile: h.profile, chatKey: h.profile, key: h.id, state: 'waiting', request: h.text, from: '', answer: '', ts: h.at / 1000, turn: [], asks: [], pending: 0 }
 }
 
 function BotPicker({ bots, value, onChange }: { bots: Bot[]; value: string; onChange: (profile: string) => void }) {
@@ -102,7 +131,7 @@ function StartBox({ bots, profile, setProfile }: { bots: Bot[]; profile: string;
 }
 
 /** "Dana took “…”" with Undo (while it still waits to go), Open and a close button. */
-function TookStrip({ bots, onOpen }: { bots: Bot[]; onOpen: (profile: string) => void }) {
+function TookStrip({ bots, onOpen }: { bots: Bot[]; onOpen: (chatKey: string) => void }) {
   const last = useTaskHold((s) => s.last)
   const held = useTaskHold((s) => s.held)
   const undo = useTaskHold((s) => s.undo)
@@ -114,9 +143,10 @@ function TookStrip({ bots, onOpen }: { bots: Bot[]; onOpen: (profile: string) =>
     <div className="task-took" role="status">
       {bot && <Avatar bot={bot} size={16} rest />}
       <span className="task-took-who">{bot?.name ?? last.profile}</span>
-      <span className="task-took-what">took “{taskTitle({ request: last.text, answer: '' }, 60)}”</span>
+      <span className="task-took-what">{last.error ? `couldn't start “${taskTitle({ request: last.text, answer: '' }, 40)}”: ${last.error}`
+        : `took “${taskTitle({ request: last.text, answer: '' }, 60)}”`}</span>
       {canUndo && <button type="button" onClick={() => undo(last.id)}>Undo</button>}
-      <button type="button" onClick={() => onOpen(last.profile)}>Open</button>
+      {last.chatKey && <button type="button" onClick={() => onOpen(last.chatKey!)}>Open</button>}
       <button type="button" className="task-took-x" onClick={dismiss} aria-label="Dismiss"><X size={14} /></button>
     </div>
   )
@@ -139,17 +169,24 @@ export function TasksPage() {
   const bots = useMemo(() => allBots.filter((b) => !b.hidden), [allBots])
   const tasks = useTasks()
   const held = useTaskHold((s) => s.held)
-  const archived = useTaskArchive((s) => s.keys)
-  const toggleArchive = useTaskArchive((s) => s.toggle)
-  const [openProfile, setOpenProfile] = useState<string>()
+  const archived = useArchived()
+  const toggleLocal = useTaskArchive((s) => s.toggle)
+  const updateThread = useThreads((s) => s.update)
+  const say = useGroove((s) => s.say)
+  const [openKey, setOpenKey] = useState<string>()
   const [profile, setProfile] = useState('')
   useEffect(() => { if (!profile && bots[0]) setProfile(bots[0].profile) }, [profile, bots])
   const groups = groupTasks([...tasks, ...held.map(heldAsTask)], archived)
-  const current = openProfile ? tasks.find((t) => t.profile === openProfile) : undefined
+  const current = openKey ? tasks.find((t) => t.chatKey === openKey) : undefined
+  const toggleArchive = (task: BotTask) => {
+    if (task.chatKey === task.profile) return toggleLocal(task.key)
+    const id = task.chatKey.slice(task.profile.length + 1)
+    updateThread(task.profile, id, { archived: !archived.has(task.key) }).catch((e: Error) => say(`Not archived: ${e.message}`))
+  }
   const currentBot = current && bots.find((b) => b.profile === current.profile)
   useEffect(() => {
     if (!current) return
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setOpenProfile(undefined) }
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setOpenKey(undefined) }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [current])
@@ -166,22 +203,22 @@ export function TasksPage() {
         <div className={`tasks-col${empty ? ' empty' : ''}`}>
           {empty && <h1 className="tasks-hello">What do you want to get done?</h1>}
           <StartBox bots={bots} profile={profile} setProfile={setProfile} />
-          <TookStrip bots={bots} onOpen={setOpenProfile} />
+          <TookStrip bots={bots} onOpen={setOpenKey} />
           {groups.map((g) => (
             <section key={g.section} className="tasks-group" aria-label={SECTION_LABEL[g.section]}>
               <h3 className="tasks-group-title">{SECTION_LABEL[g.section]} <span>{g.tasks.length}</span></h3>
               {g.tasks.map((t) => (
                 <TaskRow key={t.key} task={t} bot={bots.find((b) => b.profile === t.profile)}
-                  open={t.profile === current?.profile && !t.key.startsWith('held-')} archived={g.section === 'archived'}
-                  onOpen={() => { if (!t.key.startsWith('held-')) setOpenProfile(t.profile) }} />
+                  open={t.chatKey === current?.chatKey && !t.key.startsWith('held-')} archived={g.section === 'archived'}
+                  onOpen={() => { if (!t.key.startsWith('held-')) { setOpenKey(t.chatKey); void loadChat(t.chatKey) } }} />
               ))}
             </section>
           ))}
         </div>
       </div>
       {current && currentBot && (
-        <TaskThread key={current.profile} task={current} bot={currentBot} archived={archived.has(current.key)}
-          onArchive={() => toggleArchive(current.key)} onClose={() => setOpenProfile(undefined)} />
+        <TaskThread key={current.chatKey} task={current} bot={currentBot} archived={archived.has(current.key)}
+          onArchive={() => toggleArchive(current)} onClose={() => setOpenKey(undefined)} />
       )}
     </div>
   )

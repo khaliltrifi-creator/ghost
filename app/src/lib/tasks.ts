@@ -12,6 +12,10 @@ export type TaskSection = 'needs' | 'working' | 'waiting' | 'archived'
 
 export interface BotTask {
   profile: string
+  /** The chat it lives in: the profile for the bot's own chat, or a thread's key (lib/threads.ts). */
+  chatKey: string
+  /** A thread's own name; tasks from the bot's chat show their request instead. */
+  title?: string
   /** Stable for one request: the archive remembers it, a new request gets a new one. */
   key: string
   state: TaskState
@@ -67,18 +71,40 @@ function requestIndex(items: Item[]): number {
   return -1
 }
 
-/** The task a bot's chat shows now, or null when the chat has no request yet (or isn't loaded). */
-export function taskOf(chat: ChatState | undefined, pending = 0): BotTask | null {
+/** A task thread (lib/threads.ts) as the Tasks page needs it. */
+export interface TaskThreadInfo {
+  key: string
+  title: string
+  /** Seconds. */
+  created: number
+}
+
+/** The profile in a chat key ("dana" or "dana~thread"); kept here so this file needs no imports. */
+export const chatProfile = (key: string) => key.split('~')[0]
+
+/** A thread is one task from its first message on; it shows as waiting until its chat has loaded. */
+export function threadTaskOf(thread: TaskThreadInfo, chat: ChatState | undefined, pending = 0): BotTask {
+  const profile = chatProfile(thread.key)
+  const base = chat ? taskOf(chat, pending, true) : null
+  if (base) return { ...base, profile, chatKey: thread.key, key: thread.key, title: thread.title, ts: thread.created }
+  return { profile, chatKey: thread.key, key: thread.key, title: thread.title, state: 'waiting', request: thread.title, from: '', answer: '',
+    ts: thread.created, turn: [], asks: [], pending }
+}
+
+/** The task a bot's chat shows now, or null when the chat has no request yet (or isn't loaded). A thread's
+ *  task (`whole`) runs from its first message, since the whole thread is one task. */
+export function taskOf(chat: ChatState | undefined, pending = 0, whole = false): BotTask | null {
   if (!chat) return null
   const items = chat.items
-  const start = requestIndex(items)
+  const start = whole ? items.findIndex((it) => it.kind === 'user' || (it.kind === 'incoming' && it.relay === 'request')) : requestIndex(items)
   const asks = items.filter((i): i is ApprovalItem => i.kind === 'approval' && i.status === 'open')
   if (start < 0 && !asks.length && !pending) return null
   const head = start >= 0 ? items[start] : undefined
   const turn = start >= 0 ? items.slice(start) : items
   const answers = turn.filter((i) => i.kind === 'assistant' && !i.interim)
   const last = answers.at(-1)
-  const error = [...turn].reverse().find((i) => i.kind === 'error')
+  // A thread can hold several requests: only an error after the last one fails the task.
+  const error = [...items.slice(Math.max(requestIndex(items), 0))].reverse().find((i) => i.kind === 'error')
   const state: TaskState = pending || asks.some((a) => a.ask === 'approval') ? 'approval'
     : asks.length ? 'question'
       : chat.status === 'sending' ? 'waiting'
@@ -87,7 +113,8 @@ export function taskOf(chat: ChatState | undefined, pending = 0): BotTask | null
             : last?.kind === 'assistant' && last.stopped ? 'stopped'
               : 'answered'
   return {
-    profile: chat.profile,
+    profile: chatProfile(chat.profile),
+    chatKey: chat.profile,
     key: `${chat.profile}:${head?.id ?? 'asks'}`,
     state,
     request: head?.kind === 'user' || head?.kind === 'incoming' ? head.text : '',
@@ -118,8 +145,8 @@ export function needsYouCount(tasks: BotTask[]): number {
 }
 
 /** A request cut to one line for the list. */
-export function taskTitle(task: Pick<BotTask, 'request' | 'answer'>, max = 90): string {
-  const text = (task.request || task.answer || 'Waiting for your OK').replace(/\s+/g, ' ').trim()
+export function taskTitle(task: Pick<BotTask, 'request' | 'answer'> & { title?: string }, max = 90): string {
+  const text = (task.title || task.request || task.answer || 'Waiting for your OK').replace(/\s+/g, ' ').trim()
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
 }
 

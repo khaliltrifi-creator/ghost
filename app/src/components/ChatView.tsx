@@ -2,9 +2,11 @@ import { placeSignIns } from '../lib/secure'
 import { Activity as ReactActivity, createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ArrowDown, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerUpLeft, FileText, Forward, History, MoreHorizontal, Search, SmilePlus, SquarePen, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react'
+import { ArrowDown, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerUpLeft, FileText, Forward, History, MessageSquare, MoreHorizontal, Plus, Search, SmilePlus, SquarePen, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react'
 import { hub, computerWord } from '../lib/hub'
-import { HOME_SINCE, loadOlderHistory, useGroove, type LiveWorkflowRun } from '../lib/store'
+import { HOME_SINCE, loadChat, loadOlderHistory, useGroove, type LiveWorkflowRun } from '../lib/store'
+import { profileOf, threadKey, useThreads } from '../lib/threads'
+import { TaskIcon } from './TaskIcon'
 import { homeBot, homeGreeting, visitRows } from '../lib/home'
 import { DRAFT_SEND, foldRelays, workflowLiveItems, groupSteps, isSilent, messageKey, plain, splitBubbles, splitChoices, splitDraft, type Draft } from '../lib/chat'
 import { baseName, filesInText, shortPaths, withoutFileLines } from '../lib/files'
@@ -28,7 +30,7 @@ import { ChatImage, Markdown, MentionText } from './Markdown'
 import { RelayPill, RelayView } from './RelayView'
 import type { AssistantItem, Bot, IncomingItem, Item, Reaction, ToolItem, UserItem } from '../types'
 import { ask } from '../lib/ask'
-import { markDeniedSteps } from '../lib/tasks'
+import { markDeniedSteps, threadTaskOf } from '../lib/tasks'
 
 const OWN_STEP_SLACK_S = 0.5
 
@@ -640,10 +642,13 @@ function HomeHistoryButton({ profile }: { profile: string }) {
   )
 }
 
-function Transcript({ bot }: { bot: Bot }) {
-  const since = useHomeSince(bot.profile)
-  const chat = useGroove((s) => s.chats[bot.profile])
-  const newSince = useGroove((s) => s.newSince[bot.profile])
+function Transcript({ bot, chatKey = bot.profile }: { bot: Bot; chatKey?: string }) {
+  // A task thread (lib/threads.ts) shows whole, without Home's visit cut or the bot chat's workflow lines.
+  const own = chatKey === bot.profile
+  const homeSince = useHomeSince(bot.profile)
+  const since = own ? homeSince : null
+  const chat = useGroove((s) => s.chats[chatKey])
+  const newSince = useGroove((s) => (own ? s.newSince[bot.profile] : undefined))
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
@@ -651,8 +656,8 @@ function Transcript({ bot }: { bot: Bot }) {
   const phone = usePhoneLayout()
   const [away, setAway] = useState(false)
   const workflowRuns = useGroove((s) => s.workflowRuns)
-  const items = useMemo(() => withWorkflowRuns(visitRows(chat?.items ?? [], since), Object.values(workflowRuns), bot.profile),
-    [chat?.items, since, workflowRuns, bot.profile])
+  const items = useMemo(() => (own ? withWorkflowRuns(visitRows(chat?.items ?? [], since), Object.values(workflowRuns), bot.profile) : chat?.items ?? []),
+    [chat?.items, since, workflowRuns, bot.profile, own])
   const allSignins = useSignIns(bot.profile)
   const signins = useMemo(() => (since === null ? allSignins : allSignins.filter((card) => card.at >= since * 1000)), [allSignins, since])
   const deleted = useGroove((s) => s.deleted[bot.profile])
@@ -670,8 +675,8 @@ function Transcript({ bot }: { bot: Bot }) {
       }
       return !item.image || !embeddedImages.has(item.image)
     })
-    return placeSignIns(groupItems(foldRelays(visible.reverse(), working)), signins, bot.profile)
-  }, [items, deleted, signins, bot.profile, working])
+    return placeSignIns(groupItems(foldRelays(visible.reverse(), working)), own ? signins : [], bot.profile)
+  }, [items, deleted, signins, bot.profile, working, own])
   // The newest message that holds each page path; earlier cards for the same page are dropped (C1).
   const latestPages = useMemo(() => {
     const map = new Map<string, string>()
@@ -709,7 +714,7 @@ function Transcript({ bot }: { bot: Bot }) {
     mounted.current = false
     const t = setTimeout(() => (mounted.current = true), 250)
     return () => clearTimeout(t)
-  }, [bot.profile, toBottom])
+  }, [chatKey, toBottom])
 
   // A chat that finished loading, or that slides into view on a phone, opens at the newest message
   // unless the reader has scrolled up.
@@ -744,7 +749,7 @@ function Transcript({ bot }: { bot: Bot }) {
   const anchor = useRef<{ el: Element; top: number } | null>(null)
   const olderOnPC = since === null ? chat?.older ?? 0 : 0
   const fetchingOlder = Boolean(chat?.loadingOlder)
-  useLayoutEffect(() => { setFromId(undefined); anchor.current = null }, [bot.profile, since])
+  useLayoutEffect(() => { setFromId(undefined); anchor.current = null }, [chatKey, since])
   // Home's old messages going in or out: open at the newest message again, with a short fade.
   const firstSince = useRef(since)
   useLayoutEffect(() => {
@@ -781,12 +786,12 @@ function Transcript({ bot }: { bot: Bot }) {
       // Everything loaded is drawn: ask the PC for the page before it.
       if (!olderOnPC || fetchingOlder) return
       holdFirstRow()
-      void loadOlderHistory(bot.profile)
+      void loadOlderHistory(chatKey)
       return
     }
     holdFirstRow()
     setHidden(Math.max(0, start - rowsForScreens(rendered.length, body.scrollHeight, el.clientHeight)))
-  }, [start, hidden, rendered.length, setHidden, olderOnPC, fetchingOlder, bot.profile, quick])
+  }, [start, hidden, rendered.length, setHidden, olderOnPC, fetchingOlder, chatKey, quick])
   // The rest of the first screens went in above: stay at the newest message in the same frame (no flash of the
   // older rows before the scroll catches up).
   useLayoutEffect(() => { if (!quick && stick.current) toBottom() }, [quick, toBottom])
@@ -862,7 +867,7 @@ function Transcript({ bot }: { bot: Bot }) {
       case 'computer':
         return <ComputerCard item={it} />
       case 'approval':
-        return <ApprovalCard item={it} profile={bot.profile} />
+        return <ApprovalCard item={it} profile={chatKey} />
       case 'error':
         return (
           <div className="error-line">
@@ -933,34 +938,37 @@ const KEPT_CHATS = 4
  * switching back and forth between bots shows them at once instead of drawing them again. Slots keep their place
  * (a page card's frame would reload if moved); a new chat takes the slot used longest ago. Phones keep one.
  */
-function ChatStack({ bot, opening }: { bot: Bot; opening: boolean }) {
+type Slot = { key: string; used: number }
+
+function ChatStack({ bot, chatKey, opening }: { bot: Bot; chatKey: string; opening: boolean }) {
   const phone = usePhoneLayout()
   const bots = useGroove((s) => s.bots)
   const keep = phone ? 1 : KEPT_CHATS
-  const [slots, setSlots] = useState<{ profile: string; used: number }[]>(() => [{ profile: bot.profile, used: Date.now() }])
-  const current = slots.find((slot) => slot.profile === bot.profile)
+  // Slots hold chat keys: a bot's chat, or one of its task threads (lib/threads.ts).
+  const [slots, setSlots] = useState<Slot[]>(() => [{ key: chatKey, used: Date.now() }])
+  const current = slots.find((slot) => slot.key === chatKey)
   if (!current || slots.length > keep) {
-    // Set while rendering (React redraws at once, before showing anything): the open bot always has a slot.
-    const others = slots.filter((slot) => slot.profile !== bot.profile).sort((a, b) => b.used - a.used).slice(0, keep - 1)
+    // Set while rendering (React redraws at once, before showing anything): the open chat always has a slot.
+    const others = slots.filter((slot) => slot.key !== chatKey).sort((a, b) => b.used - a.used).slice(0, keep - 1)
     const kept = slots.filter((slot) => others.includes(slot))
     const free = slots.findIndex((slot) => !kept.includes(slot))
     const next = slots.map((slot) => (kept.includes(slot) ? slot : null))
-    const mine = { profile: bot.profile, used: Date.now() }
+    const mine = { key: chatKey, used: Date.now() }
     if (free >= 0) next[free] = mine
     else next.push(mine)
-    setSlots(next.filter((slot): slot is { profile: string; used: number } => slot !== null))
+    setSlots(next.filter((slot): slot is Slot => slot !== null))
   } else if (current.used < (slots.reduce((a, slot) => Math.max(a, slot.used), 0))) {
     setSlots(slots.map((slot) => (slot === current ? { ...slot, used: Date.now() } : slot)))
   }
   return (
     <>
-      {slots.map(({ profile }) => {
-        const shown = profile === bot.profile
-        const owner = shown ? bot : bots.find((b) => b.profile === profile)
+      {slots.map(({ key }) => {
+        const shown = key === chatKey
+        const owner = shown ? bot : bots.find((b) => b.profile === profileOf(key))
         if (!owner) return null
         return (
-          <ReactActivity key={profile} mode={shown ? 'visible' : 'hidden'}>
-            {shown && opening ? <div className="chat-loading"><span className="spinner" /></div> : <Transcript bot={owner} />}
+          <ReactActivity key={key} mode={shown ? 'visible' : 'hidden'}>
+            {shown && opening ? <div className="chat-loading"><span className="spinner" /></div> : <Transcript bot={owner} chatKey={key} />}
           </ReactActivity>
         )
       })}
@@ -968,10 +976,64 @@ function ChatStack({ bot, opening }: { bot: Bot; opening: boolean }) {
   )
 }
 
+/** Shown in the chat's tab row (OpenBot keeps the newest threads open as tabs). */
+const TAB_THREADS = 6
+
+/** The bot's chat and its open task threads as tabs, with + for a new thread (KHA-71). Hidden while a bot has
+ *  no threads, so a plain chat looks as before. */
+function ChatTabs({ bot, chatKey }: { bot: Bot; chatKey: string }) {
+  const threads = useThreads((s) => s.byProfile[bot.profile])
+  const chats = useGroove((s) => s.chats)
+  const set = useGroove((s) => s.set)
+  const say = useGroove((s) => s.say)
+  const create = useThreads((s) => s.create)
+  const [busy, setBusy] = useState(false)
+  const open = (threads ?? []).filter((t) => !t.archived || threadKey(bot.profile, t.id) === chatKey).slice(-TAB_THREADS)
+  if (!open.length) return null
+  const pick = (key: string) => set({ chatTab: { ...useGroove.getState().chatTab, [bot.profile]: key } })
+  const newThread = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const key = await create(bot.profile, 'New task')
+      pick(key)
+    } catch (e) {
+      say(`No new thread: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <nav className="chat-tabs no-drag" aria-label={`${bot.name}'s threads`}>
+      <button className={`chat-tab${chatKey === bot.profile ? ' on' : ''}`} onClick={() => pick(bot.profile)} aria-current={chatKey === bot.profile ? 'page' : undefined}>
+        <MessageSquare size={13} /> <span>Chat</span>
+      </button>
+      {open.map((t) => {
+        const key = threadKey(bot.profile, t.id)
+        const task = threadTaskOf({ key, title: t.title, created: t.created }, chats[key])
+        return (
+          <button key={t.id} className={`chat-tab${chatKey === key ? ' on' : ''}`} onClick={() => pick(key)} title={t.title}
+            aria-current={chatKey === key ? 'page' : undefined}>
+            <TaskIcon state={task.state} size={13} /> <span>{t.title}</span>
+          </button>
+        )
+      })}
+      <button className="chat-tab new" onClick={() => void newThread()} disabled={busy} aria-label={`New thread with ${bot.name}`} title="New thread">
+        <Plus size={14} />
+      </button>
+    </nav>
+  )
+}
+
 export function ChatView({ covered = false }: { covered?: boolean }) {
   const active = useGroove((s) => s.active)
   const bot = useGroove((s) => s.bots.find((b) => b.profile === active))
-  const banner = useGroove((s) => s.chats[active]?.banner)
+  // The open tab: one of the bot's task threads, or its own chat.
+  const tab = useGroove((s) => s.chatTab[active])
+  const tabThread = useThreads((s) => (tab ? s.byProfile[active]?.find((t) => threadKey(active, t.id) === tab) : undefined))
+  const chatKey = tab && tabThread ? tab : active
+  useEffect(() => { if (chatKey !== active) void loadChat(chatKey) }, [chatKey, active])
+  const banner = useGroove((s) => s.chats[chatKey]?.banner)
   const closed = useGroove((s) => s.conn === 'closed')
   // A reconnect that takes under 4 s (a wake from sleep, a hub restart, a network blip) is not worth a banner.
   const [offline, setOffline] = useState(false)
@@ -981,7 +1043,7 @@ export function ChatView({ covered = false }: { covered?: boolean }) {
     return () => window.clearTimeout(timer)
   }, [closed])
   const notice = offline ? { kind: 'offline', text: `Reconnecting to your ${computerWord()}…` } : banner
-  const opening = useGroove((s) => s.chats[active]?.status === 'opening' && !s.chats[active]?.items.length)
+  const opening = useGroove((s) => s.chats[chatKey]?.status === 'opening' && !s.chats[chatKey]?.items.length)
   const panelOpen = useGroove((s) => s.panelOpen)
   const set = useGroove((s) => s.set)
   const [drag, setDrag] = useState(false)
@@ -1075,9 +1137,10 @@ export function ChatView({ covered = false }: { covered?: boolean }) {
       </header>
 
       {relayOpen && <RelayView pair={relayOpen} onClose={() => set({ relay: undefined })} />}
+      {!relayOpen && <ChatTabs bot={bot} chatKey={chatKey} />}
       <div className="chat-body" hidden={!!relayOpen}>
-          <ChatStack bot={bot} opening={opening} />
-          <Fragment key={bot.profile}>
+          <ChatStack bot={bot} chatKey={chatKey} opening={opening} />
+          <Fragment key={chatKey}>
           <AnimatePresence>
             {notice && (
               <motion.div className={`banner ${notice.kind}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }}>
@@ -1087,7 +1150,7 @@ export function ChatView({ covered = false }: { covered?: boolean }) {
             )}
           </AnimatePresence>
           <BotEditApproval />
-          <Composer bot={bot} />
+          <Composer bot={bot} chatKey={chatKey} />
           </Fragment>
       </div>
       {drag && <div className="drop-hint"><span>Drop files to add to chat</span></div>}

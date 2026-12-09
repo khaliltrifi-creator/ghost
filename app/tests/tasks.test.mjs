@@ -1,4 +1,4 @@
-import { choiceAt, choiceLetter, groupTasks, markDeniedSteps, needsYouCount, taskOf, taskSection, taskStatusText, taskTitle } from '../src/lib/tasks.ts'
+import { chatProfile, choiceAt, choiceLetter, groupTasks, markDeniedSteps, needsYouCount, taskOf, taskSection, taskStatusText, taskTitle, threadTaskOf } from '../src/lib/tasks.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -97,4 +97,27 @@ test('answers are worded for what waits: a permission, or an action like sending
   assert.equal(permissionLabel('always'), 'Always allow')
   assert.deepEqual(actionChoices('send').map((c) => c.label), ['Send it', "Don't send"])
   assert.deepEqual(actionChoices('other').map((c) => c.choice), ['once', 'deny'])
+})
+
+test('a thread is one task from its first message, named by the thread', () => {
+  const info = { key: 'chef~t1', title: 'Plan the dinner', created: 3 }
+  const t = threadTaskOf(info, chat([user('Plan the dinner', 5), bot('Menu ready'), user('Add dessert', 8), bot('Added')], { profile: 'chef~t1' }))
+  assert.equal(t.profile, 'chef')
+  assert.equal(t.chatKey, 'chef~t1')
+  assert.equal(t.key, 'chef~t1')
+  assert.equal(taskTitle(t), 'Plan the dinner')
+  assert.equal(t.turn[0].text, 'Plan the dinner')
+  assert.equal(t.turn.length, 4)
+  assert.equal(t.state, 'answered')
+  assert.equal(t.ts, 3)
+})
+
+test('a thread not loaded yet shows as waiting, and an old error does not fail a later answer', () => {
+  const info = { key: 'chef~t2', title: 'Book a table', created: 4 }
+  assert.equal(threadTaskOf(info, undefined).state, 'waiting')
+  const err = { id: 'e1', kind: 'error', text: 'timeout' }
+  const t = threadTaskOf(info, chat([user('Book', 5), err, user('Try again', 6), bot('Booked')], { profile: 'chef~t2' }))
+  assert.equal(t.state, 'answered')
+  assert.equal(chatProfile('chef'), 'chef')
+  assert.equal(taskOf(chat([user('a', 1), bot('b')])).chatKey, 'chef')
 })

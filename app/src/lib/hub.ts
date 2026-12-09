@@ -43,6 +43,7 @@ export type HubMessage =
   | { type: 'preview'; profile: string; preview: string; lastActive: number }
   | ({ type: 'signin' } & SignInCard)
   | { type: 'roster' }
+  | { type: 'threads' }
   | { type: 'bot-edits' }
   | { type: 'code-update' | 'phone-update' }
   | { type: 'reaction'; profile: string; key: string; emoji: string; actor: string; on: boolean }

@@ -46,6 +46,8 @@ export const ClampAnchor = createContext<KeepInPlace | null>(null)
 /** Keep a page's card only in its newest message, so an edited page refreshes in place (Owner, 27 Nov 2026). */
 export const isPagePath = (p: string) => /\.page\.(tsx|jsx|json)$/i.test(p)
 export const LatestPages = createContext<Map<string, string>>(new Map())
+/** The chat the rows are in: a thread's key ("profile~id") inside a thread, so Reply quotes there (KHA-79). */
+export const ChatKey = createContext<string | null>(null)
 
 const STEP = 1600 // each Show more opens about this much more (some 60 lines), so one reply can't take over the chat
 
@@ -225,6 +227,7 @@ export const Bubble = memo(function Bubble({ item, bot, enter }: { item: UserIte
   const docs = files.filter((f) => fileKind(f.name, f.mime) !== 'image')
   // Hold a bubble for the message menu; reactions and replies use the same key as the PC app.
   const profile = bot.profile
+  const chatKey = useContext(ChatKey) ?? profile
   const key = useMemo(() => messageKey(mine ? 'user' : 'assistant', item.text), [mine, item.text])
   const reactions = useGroove((st) => st.reactions[profile]?.[key])
   const [held, setHeld] = useState<string | null>(null)
@@ -232,7 +235,7 @@ export const Bubble = memo(function Bubble({ item, bot, enter }: { item: UserIte
   const touched = useRef<string | null>(null)
   const reply = (part?: string | null) => {
     const name = mine ? 'You' : from?.name ?? bot.name
-    useGroove.getState().setReply(profile, { key, name, snippet: shortPaths(plain(part ?? touched.current ?? item.text)).slice(0, 140) })
+    useGroove.getState().setReply(chatKey, { key, name, snippet: shortPaths(plain(part ?? touched.current ?? item.text)).slice(0, 140) })
   }
   const unread = () => {
     useGroove.getState().markUnread(profile)

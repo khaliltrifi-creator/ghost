@@ -1,5 +1,6 @@
 /**
- * The main screen: Home (the main bot), Bots and Canvas side by side over the dock (see Main at the bottom).
+ * The main screen: Threads, Bots and Canvas side by side over the dock (see Main at the bottom). The app opens on
+ * Threads (KHA-79, khalil 9 Dec 2026); the main bot's chat is reached through Bots like any other bot's.
  * Bots is your bots, laid out like Grok Bot's home: round glass buttons on top (you, new bot), the pinned bot
  * and groups that fold. A bot's chat and Search open over the pages, with the dock still below them.
  */
@@ -11,8 +12,10 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, router } from 'expo-router'
 import { LinearGradient } from 'expo-linear-gradient'
-import { homeBot, homeGreeting } from '@shared/lib/home'
+import { homeBot } from '@shared/lib/home'
 import { ChatView } from './chat/[profile]'
+import { ThreadsPage, useThreadTasks } from '../components/ThreadsPage'
+import { needsYouCount } from '@shared/lib/tasks'
 import { PageSwipe, usePageSwipe } from '../lib/pageSwipe'
 import { Glass } from '../components/Glass'
 import { rowPreview } from '@shared/lib/chat'
@@ -361,10 +364,8 @@ function BotsPage({ search }: { search: () => void }) {
 
 /** How far the Bots list is pulled down before letting go opens Search. */
 const PULL_SEARCH = 76
-/** How far Home is pulled to the right before letting go opens Search. */
-const SEARCH_SWIPE = 0.22
-
-// Home, Bots and Canvas, in the dock's order. Search opens from Home's search button (Owner, 8 Dec 2026).
+// Threads, Bots and Canvas, in the dock's order. Search opens by pulling the Bots list down; the swipe to the right
+// that pulled it out of the first page is gone (KHA-79).
 type Page = 0 | 1 | 2
 const LAST: Page = 2
 
@@ -373,54 +374,6 @@ const LAST: Page = 2
 export function useDockLift() {
   const insets = useSafeAreaInsets()
   return dockTop(insets.bottom) + DOCK_GAP - Math.max(insets.bottom, 10)
-}
-
-function Home({ active, search, showBots }: { active: boolean; search: () => void; showBots: () => void }) {
-  const s = useStyles()
-  const lift = useDockLift()
-  const main = useGroove((st) => homeBot(st.bots))
-  const name = useGroove((st) => st.userName)
-  const conn = useGroove((st) => st.conn)
-  // Each launch is a new visit: Home starts empty, and older messages come only when you pull down (9 Dec 2026).
-  const [started] = useState(() => Date.now() / 1000)
-  const [history, setHistory] = useState(false)
-  // One greeting per visit: picked when the app opens, kept while it stays open.
-  const [pick] = useState(Math.random)
-  const greeting = useMemo(() => homeGreeting(name, new Date(), pick), [name, pick])
-  // The bot's name stays clear of the buttons on both sides (it sits in the middle of the screen, as in a chat).
-  const { width } = useWindowDimensions()
-  const pillMax = Math.min(220, width - 2 * (size.edge + size.button + 8))
-  if (!main) return <View style={s.homeWelcome}>
-    <Text style={s.greeting}>{conn === 'connecting' ? 'Connecting…' : 'Welcome to Ghost Bot'}</Text>
-    <PressScale style={s.homeAction} onPress={showBots}><Text style={s.homeLabel}>Open Bots</Text></PressScale>
-    <PressScale style={s.homeAction} onPress={() => router.push('/settings')}><Text style={s.homeLabel}>Settings</Text></PressScale>
-  </View>
-  return <ChatView key={main.profile} profile={main.profile} home={{
-    active, lift, since: history ? null : started,
-    onPullOlder: history ? undefined : () => setHistory(true),
-    // Laid out like a chat opened from Bots (Owner, 8 Dec 2026): the main bot in the middle, and tapping it opens
-    // its page and settings. Older messages come in by pulling the chat down past its top (Owner, 9 Dec 2026), not a button.
-    header: <>
-      <GlassButton text={initials(name || 'Me')} label="Settings" onPress={() => router.push('/settings')} />
-      <View style={s.homeHeadCenter} pointerEvents="box-none">
-        <Pressable onPress={() => { haptic('selection'); router.push({ pathname: '/bot/[profile]', params: { profile: main.profile } }) }}
-          accessibilityRole="button" accessibilityLabel={`${main.name}, view profile`}>
-          <Glass interactive style={[s.homeBotPill, { maxWidth: pillMax }]}>
-            <Avatar bot={main} size={30} />
-            <Text style={s.homeBotName} numberOfLines={1}>{main.name}</Text>
-          </Glass>
-        </Pressable>
-      </View>
-      <View style={s.homeHeadRight}>
-        <GlassButton icon="magnifyingglass" label="Search" onPress={search} />
-      </View>
-    </>,
-    empty: <View style={s.homeWelcome}>
-      <View style={s.avatarCircle}><Avatar bot={main} size={64} /></View>
-      <Text style={s.greeting}>{greeting}</Text>
-      <Text style={s.greetingBy}>{main.name} is here.</Text>
-    </View>,
-  }} />
 }
 
 /** What is open over the pages: a bot's chat (from Bots or Search) or Search itself. */
@@ -437,7 +390,7 @@ export default function Main() {
   // The Canvas follows the bots' work from the start, so its tab can show new tasks before you open it.
   useEffect(() => startFlows(), [])
   const newTasks = useUnseenTasks()
-  const main = useGroove((st) => homeBot(st.bots))
+  const needsYou = needsYouCount(useThreadTasks())
   const recording = useGroove((st) => st.recording)
   const pos = useSharedValue(0)
   const start = useSharedValue(0)
@@ -480,12 +433,8 @@ export default function Main() {
     openOver = (profile) => showLayer({ kind: 'chat', profile })
     return () => { openOver = null }
   })
-  // Links (Share Sheet, Siri, widgets, notifications): the main bot's chat is Home, others open over the pages.
-  // Registered once the bots are known, so a share that started the app tells the main bot (Home) from the others.
-  useEffect(() => (main ? setMainOpener((profile) => {
-    if (profile === main.profile) go(0)
-    else showLayer({ kind: 'chat', profile })
-  }) : undefined))
+  // Links (Share Sheet, Siri, widgets, notifications): every chat, the main bot's too, opens over the pages.
+  useEffect(() => setMainOpener((profile) => showLayer({ kind: 'chat', profile })))
   const layerPan = usePanGesture({
     enabled: !recording,
     // Only a drag back the way it came closes it; anything else is the chat's own.
@@ -512,7 +461,6 @@ export default function Main() {
     pos.value = withTiming(tab, pageGlide)
     setPage(tab)
   }
-  const searchFromLeft = () => { haptic('selection'); showLayer({ kind: 'search' }, -1) }
   const pager = usePanGesture({
     enabled: !recording,
     activeOffsetX: [-14, 14],
@@ -526,12 +474,6 @@ export default function Main() {
     },
     onDeactivate: (e) => {
       'worklet'
-      // A swipe to the right on Home (there is no page left of it) pulls Search out from the left (Owner, 8 Dec 2026).
-      if (start.value < 0.01 && (e.translationX > width * SEARCH_SWIPE || (e.translationX > 30 && e.velocityX > 700))) {
-        pos.value = withTiming(0, pageGlide)
-        scheduleOnRN(searchFromLeft)
-        return
-      }
       const fling = -e.velocityX / width
       let target = Math.round(pos.value + fling * 0.18)
       target = Math.max(0, Math.min(LAST, Math.max(Math.floor(start.value) - 1, Math.min(Math.ceil(start.value) + 1, target))))
@@ -559,7 +501,7 @@ export default function Main() {
       <PageSwipe.Provider value={pager}>
         <GestureDetector gesture={pager}>
           <Animated.View style={[s.pages, { width: width * 3 }, row]}>
-            {pageView(0, <Home active={page === 0 && !layer} search={() => showLayer({ kind: 'search' })} showBots={() => go(1)} />, !main)}
+            {pageView(0, <ThreadsPage lift={lift} onOpen={(key) => { useGroove.getState().openChat(key); showLayer({ kind: 'chat', profile: key }) }} />, false)}
             {pageView(1, seen[1] && <BotsPage search={() => showLayer({ kind: 'search' })} />)}
             {pageView(2, seen[2] && <CanvasPage active={page === 2 && !layer} />)}
           </Animated.View>
@@ -578,7 +520,7 @@ export default function Main() {
       )}
       {/* The dock's icons float over each page's own black glass background (DockBackdrop). */}
       <View style={[s.barWrap, { paddingBottom: dockPad(insets.bottom) }]} pointerEvents="box-none">
-        <TabBar pos={pos} page={page} onPick={(tab) => go(tab)} onScrub={scrub} canvasBadge={page === 2 ? 0 : newTasks} homeBot={main} />
+        <TabBar pos={pos} page={page} onPick={(tab) => go(tab)} onScrub={scrub} canvasBadge={page === 2 ? 0 : newTasks} threadsBadge={needsYou} />
       </View>
     </View>
   )

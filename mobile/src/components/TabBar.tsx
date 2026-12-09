@@ -1,5 +1,6 @@
 /**
- * The bottom bar of the main screen: Home (the main bot's picture) on the left, Bots (the ghost) in the middle, Canvas on the right.
+ * The bottom bar of the main screen: Threads on the left, Bots (the ghost) in the middle, Canvas on the right (KHA-79:
+ * Threads replaced Home; the main bot's chat is reached through Bots).
  * Drawn like ChatGPT's bar (Owner's reference, 8 Dec 2026): three icons spread out on the black page, no capsule
  * around them, and a Liquid Glass pill behind the current one. The pill follows the pages while you swipe between
  * them, and you can also drag along the bar itself to move between pages.
@@ -12,8 +13,6 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { Glass } from './Glass'
 import { Icon } from './Icon'
 import { GhostLogo } from './GhostLogo'
-import { Avatar } from './Avatar'
-import type { Bot } from '@shared/types'
 import { haptic } from '../lib/haptics'
 import { useColors, themedStyles } from '../theme'
 
@@ -54,9 +53,9 @@ export function DockBackdrop({ height }: { height: number }) {
 }
 
 export type Tab = 0 | 1 | 2
-const LABELS = ['Home', 'Bots', 'Canvas'] as const
+const LABELS = ['Threads', 'Bots', 'Canvas'] as const
 
-export function TabBar({ pos, page, onPick, onScrub, canvasBadge = 0, homeBot }: {
+export function TabBar({ pos, page, onPick, onScrub, canvasBadge = 0, threadsBadge = 0 }: {
   /** The pager's position, 0 to 2, live while swiping. */
   pos: SharedValue<number>
   page: Tab
@@ -65,8 +64,8 @@ export function TabBar({ pos, page, onPick, onScrub, canvasBadge = 0, homeBot }:
   onScrub: (value: number, done: boolean) => void
   /** Tasks added to the Canvas since you last opened it: a red bubble at the top right of its icon. */
   canvasBadge?: number
-  /** The main bot: its picture is the Home button (Owner, 8 Dec 2026). A house until the bots load. */
-  homeBot?: Pick<Bot, 'color' | 'shape' | 'avatar'>
+  /** Threads that wait for you (an approval or a question): a red bubble on the Threads icon. */
+  threadsBadge?: number
 }) {
   const colors = useColors()
   const s = useStyles()
@@ -97,10 +96,13 @@ export function TabBar({ pos, page, onPick, onScrub, canvasBadge = 0, homeBot }:
           <Animated.View style={[s.pillWrap, pill]} pointerEvents="none"><Glass style={s.pill} /></Animated.View>
           {([0, 1, 2] as Tab[]).map((i) => (
             <Pressable key={i} onPress={() => { if (Date.now() - dragged.current < 400) return; haptic('selection'); onPick(i) }} style={s.tab} hitSlop={4}
-              accessibilityRole="tab" accessibilityLabel={i === 2 && canvasBadge ? `${LABELS[i]}, ${canvasBadge} new` : LABELS[i]} accessibilityState={{ selected: page === i }}>
-              {i === 0 && (homeBot
-                ? <View style={{ opacity: page === 0 ? 1 : 0.7 }}><Avatar bot={homeBot} size={24} /></View>
-                : <Icon name={page === 0 ? "house.fill" : "house"} size={20} color={tint(0)} />)}
+              accessibilityRole="tab" accessibilityLabel={i === 2 && canvasBadge ? `${LABELS[i]}, ${canvasBadge} new` : i === 0 && threadsBadge ? `${LABELS[i]}, ${threadsBadge} waiting for you` : LABELS[i]} accessibilityState={{ selected: page === i }}>
+              {i === 0 && <Icon name={page === 0 ? 'bubble.left.and.bubble.right.fill' : 'bubble.left.and.bubble.right'} size={21} color={tint(0)} />}
+              {i === 0 && threadsBadge > 0 && (
+                <View style={s.badge} pointerEvents="none">
+                  <Text style={s.badgeText}>{threadsBadge > 9 ? '9+' : threadsBadge}</Text>
+                </View>
+              )}
               {i === 1 && <View style={{ opacity: page === 1 ? 1 : 0.7 }}><GhostLogo size={26} /></View>}
               {i === 2 && <Icon name="point.3.connected.trianglepath.dotted" size={20} color={tint(2)} />}
               {i === 2 && canvasBadge > 0 && (

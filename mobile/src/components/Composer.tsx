@@ -148,7 +148,9 @@ async function chooseFiles(): Promise<Pick[]> {
 }
 
 /** `lift`: room under the composer for the dock on Home; the keyboard still meets the composer itself. */
-export function Composer({ bot, onHeight, lift = 0, home = false, paused = false }: { bot: Bot; onHeight: (h: number) => void; lift?: number; home?: boolean; paused?: boolean }) {
+export function Composer({ bot, chatKey, onHeight, lift = 0, home = false, paused = false }: { bot: Bot; chatKey?: string; onHeight: (h: number) => void; lift?: number; home?: boolean; paused?: boolean }) {
+  // The chat this box sends to: the bot's own, or one of its threads ("profile~id", KHA-79). Uploads stay the bot's.
+  const key = chatKey ?? bot.profile
   const colors = useColors()
   const s = useStyles()
   const insets = useSafeAreaInsets()
@@ -259,7 +261,7 @@ export function Composer({ bot, onHeight, lift = 0, home = false, paused = false
   }, [shared, bot.profile])
   const send = useGroove((s) => s.send)
   // Reply (from the message menu or a swipe): a quote above the field; the keyboard comes up to answer.
-  const reply = useGroove((s) => s.replyTo[bot.profile])
+  const reply = useGroove((s) => s.replyTo[key])
   const input = useRef<TextInputInstance>(null)
   useEffect(() => { if (!home && reply) input.current?.focus() }, [home, reply])
   // A widget button or Control Center control opened this chat to type, talk, or send a picture.
@@ -283,7 +285,7 @@ export function Composer({ bot, onHeight, lift = 0, home = false, paused = false
   }, [bot.profile, home])
   // Opening a chat shows the history; the keyboard comes up only when you tap the box (khalil, 9 Dec 2026, KHA-58).
   const stop = useGroove((s) => s.stop)
-  const status = useGroove((s) => s.chats[bot.profile]?.status ?? 'idle')
+  const status = useGroove((s) => s.chats[key]?.status ?? 'idle')
   const busy = status === 'sending' || status === 'thinking' || status === 'streaming'
   const ready = (text.trim().length > 0 || files.some((f) => f.done)) && !uploading
   const accent = accentFor(colors, bot)
@@ -331,7 +333,7 @@ export function Composer({ bot, onHeight, lift = 0, home = false, paused = false
   const submit = () => {
     if (showStop) {
       haptic('selection')
-      void stop(bot.profile)
+      void stop(key)
       return
     }
     if (!ready) return
@@ -346,11 +348,11 @@ export function Composer({ bot, onHeight, lift = 0, home = false, paused = false
     // Typed or dictated bit by bit and still very long: it goes as a Markdown file too.
     if (isLongText(words)) {
       void textFile(words).then((pick) => hub.upload(bot.profile, pick))
-        .then((file) => send(bot.profile, '', [...done, file]))
-        .catch(() => send(bot.profile, words, done))
+        .then((file) => send(key, '', [...done, file]))
+        .catch(() => send(key, words, done))
       return
     }
-    send(bot.profile, words, done)
+    send(key, words, done)
   }
 
   // With files attached the box grows like Grok's: the files sit inside it at the top, the text gets its own line,
@@ -451,7 +453,7 @@ export function Composer({ bot, onHeight, lift = 0, home = false, paused = false
               {/* A file shows its own icon and name, like its card (Owner, 2026-11-21). */}
               {fileQuote(reply.snippet) ? <DocIcon name={fileQuote(reply.snippet)!} size={20} /> : null}
               <Text style={s.replyText} numberOfLines={1}>{fileQuote(reply.snippet) ?? shortPaths(reply.snippet)}</Text>
-              <Pressable onPress={() => useGroove.getState().setReply(bot.profile, undefined)} hitSlop={10} style={s.replyX} accessibilityLabel={`Cancel reply to ${reply.name}`}>
+              <Pressable onPress={() => useGroove.getState().setReply(key, undefined)} hitSlop={10} style={s.replyX} accessibilityLabel={`Cancel reply to ${reply.name}`}>
                 <Icon name="xmark" size={13} color={colors.text3} />
               </Pressable>
             </View>

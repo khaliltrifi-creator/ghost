@@ -9,6 +9,7 @@ export interface PastedFile { uri: string; name: string; mime: string }
 const native = requireOptionalNativeModule<{
   kinds(): Promise<string[]>
   files(): Promise<PastedFile[]>
+  showPasteMenu?: () => Promise<boolean>
   nativePaste?: boolean
   addListener?: (event: 'onPasteFiles', listener: (e: { files: PastedFile[] }) => void) => { remove(): void }
 }>('GhostPaste')
@@ -47,5 +48,15 @@ export async function pastedFiles(): Promise<PastedFile[]> {
     return await native.files()
   } catch {
     return []
+  }
+}
+
+/** Shows iOS's own edit menu (Paste next to AutoFill) at the cursor of the focused message box, when the clipboard
+ *  holds something (KHA-81). False on builds without it, or when there is nothing to paste. */
+export async function showPasteMenu(): Promise<boolean> {
+  try {
+    return (await native?.showPasteMenu?.()) ?? false
+  } catch {
+    return false
   }
 }

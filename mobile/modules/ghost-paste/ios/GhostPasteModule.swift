@@ -32,6 +32,13 @@ public class GhostPasteModule: Module {
       UIPasteboard.general.types
     }.runOnQueue(.main)
 
+    /// KHA-81 (Owner, 9 Dec 2026): one tap on the message box shows iOS's own menu with Paste (next to AutoFill)
+    /// when the clipboard holds something, without a second tap or a hold. Reads only the clipboard's types, so no
+    /// "Allow Paste" prompt; the paste itself goes through the text view (`ghost_paste`), files included.
+    AsyncFunction("showPasteMenu") { () -> Bool in
+      GhostPasteMenu.show()
+    }.runOnQueue(.main)
+
     /// The copied files (not plain text or web links). Reading them may show iOS's "Allow Paste" prompt once.
     AsyncFunction("files") { () async throws -> [[String: String]] in
       var out: [[String: String]] = []
@@ -45,8 +52,7 @@ public class GhostPasteModule: Module {
   }
 
   private static func isTextOnly(_ provider: NSItemProvider) -> Bool {
-    let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
-    return types.allSatisfy { $0.conforms(to: .text) || $0.conforms(to: .url) }
+    !provider.registeredTypeIdentifiers.contains { GhostPasteHook.isFileType($0) }
   }
 
   static func save(_ provider: NSItemProvider, index: Int) async throws -> [String: String]? {
@@ -58,8 +64,12 @@ public class GhostPasteModule: Module {
     if types.contains(where: { $0.conforms(to: .image) }) {
       // Photos offer HEIC first; most models read JPEG or PNG, so prefer those when the photo has them.
       pick = types.first { $0 == .jpeg } ?? types.first { $0 == .png } ?? types.first { $0.conforms(to: .image) }
+    } else if ids.contains(UTType.fileURL.identifier) && !ids.contains(where: { $0 != UTType.fileURL.identifier && GhostPasteHook.isFileType($0) }) {
+      // Only a link to a file (some apps copy a file that way): copy the file it points to.
+      return try await saveLinkedFile(provider, index: index)
     } else {
-      pick = types.first { !$0.conforms(to: .text) && !$0.conforms(to: .url) && $0.conforms(to: .data) } ?? types.first
+      // The file's own type: a PDF, an MP3, a spreadsheet, and also CSV or Markdown, which are text to iOS (KHA-81).
+      pick = types.first { GhostPasteHook.isFileType($0.identifier) && $0 != .fileURL } ?? types.first
     }
     guard let type = pick else { return nil }
 
@@ -88,6 +98,26 @@ public class GhostPasteModule: Module {
       }
     }
     return ["uri": url.absoluteString, "name": url.lastPathComponent, "mime": type.preferredMIMEType ?? "application/octet-stream"]
+  }
+
+  /// A copied link to a file (public.file-url): the file itself, copied into the cache like any pasted file.
+  private static func saveLinkedFile(_ provider: NSItemProvider, index: Int) async throws -> [String: String]? {
+    let link: URL = try await withCheckedThrowingContinuation { done in
+      _ = provider.loadObject(ofClass: URL.self) { url, error in
+        if let url = url { done.resume(returning: url) } else { done.resume(throwing: error ?? NSError(domain: "GhostPaste", code: 2)) }
+      }
+    }
+    guard link.isFileURL else { return nil }
+    let scoped = link.startAccessingSecurityScopedResource()
+    defer { if scoped { link.stopAccessingSecurityScopedResource() } }
+    let name = link.lastPathComponent.isEmpty ? "pasted-\(index + 1)" : link.lastPathComponent
+    let dest = FileManager.default.temporaryDirectory.appendingPathComponent("ghost-paste", isDirectory: true)
+      .appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000))-\(index)", isDirectory: true)
+      .appendingPathComponent(name)
+    try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.copyItem(at: link, to: dest)
+    let mime = UTType(filenameExtension: dest.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+    return ["uri": dest.absoluteString, "name": dest.lastPathComponent, "mime": mime]
   }
 }
 
@@ -118,16 +148,34 @@ enum GhostPasteHook {
     GhostPasteModule.listening && GhostPasteModule.current != nil && view.isEditable && NSStringFromClass(type(of: view)).hasPrefix("RCT")
   }
 
-  /// A photo, video, PDF or other file on the clipboard (not text, links or rich text). Reads only the types, so no
+  /// Types any copied text carries (typed text, a web page, a note). A clipboard with only these pastes as text.
+  private static let clipboardText: Set<String> = [
+    UTType.plainText.identifier, UTType.utf8PlainText.identifier, UTType.utf16PlainText.identifier,
+    UTType.utf16ExternalPlainText.identifier, UTType.text.identifier, UTType.html.identifier, UTType.rtf.identifier,
+    UTType.rtfd.identifier, UTType.flatRTFD.identifier, UTType.webArchive.identifier, UTType.url.identifier,
+    "public.url-name", "com.apple.traditional-mac-plain-text",
+  ]
+
+  /// Is this clipboard type a file to attach, not text to type? Photos, videos, audio (MP3), PDFs, Office files and
+  /// archives are; so are text files that iOS counts as text, such as CSV, Markdown, JSON or code (KHA-81: before,
+  /// a copied .csv or .md offered no Paste), and a link to a file. Copied text, web pages and notes are not.
+  static func isFileType(_ id: String) -> Bool {
+    if id == UTType.fileURL.identifier { return true }
+    if id.hasPrefix("dyn.") || id.hasPrefix("org.chromium.") || id.hasPrefix("iOS rich content") { return false }
+    if clipboardText.contains(id) { return false }
+    guard let type = UTType(id) else { return false }
+    // Apple's own file types (com.apple.m4a-audio, quicktime-movie, keynote...) are files; its private
+    // clipboard markers (com.apple.uikit.*, com.apple.DocumentManager.*) are not declared types.
+    if id.hasPrefix("com.apple.") && (!type.isDeclared || id.hasPrefix("com.apple.uikit.") || id.hasPrefix("com.apple.DocumentManager.")) { return false }
+    if type.conforms(to: .url) { return false }
+    if type.conforms(to: .text) { return true } // CSV, Markdown, JSON, XML, source code... (generic text left above)
+    return type.conforms(to: .data) || type.conforms(to: .content)
+  }
+
+  /// A photo, video, PDF or other file on the clipboard (not plain copied text or links). Reads only the types, so no
   /// "Allow Paste" prompt.
   static func clipboardHasFile() -> Bool {
-    UIPasteboard.general.types.contains { id in
-      if id.hasPrefix("dyn.") || id.hasPrefix("org.chromium.") { return false }
-      if id.hasPrefix("com.apple.") && (id.contains("rtf") || id.contains("webarchive") || id.contains("mobilenotes")) { return false }
-      guard let type = UTType(id) else { return false }
-      if type.conforms(to: .text) || type.conforms(to: .url) { return false }
-      return type.conforms(to: .data) || type.conforms(to: .content)
-    }
+    UIPasteboard.general.types.contains { isFileType($0) }
   }
 
   static func deliver() {
@@ -156,5 +204,48 @@ extension UITextView {
       return true
     }
     return ghost_canPerformAction(action, withSender: sender)
+  }
+}
+
+/// KHA-81: iOS's own edit menu (Paste next to AutoFill) on the first tap in the message box, not only on a second tap
+/// or a hold. The menu's items come from the text view itself, so Paste is the system's (and takes files through
+/// `ghost_paste`); this only asks iOS to show it, at the cursor.
+enum GhostPasteMenu {
+  private static var interactions: [ObjectIdentifier: UIEditMenuInteraction] = [:]
+
+  /// True when the menu was shown: the box is focused, it is one of the app's fields, and the clipboard has
+  /// something to paste (checked by type only).
+  static func show() -> Bool {
+    guard let view = focusedTextView(), GhostPasteHook.applies(to: view) else { return false }
+    let board = UIPasteboard.general
+    guard board.hasStrings || board.hasImages || board.hasURLs || GhostPasteHook.clipboardHasFile() else { return false }
+    let key = ObjectIdentifier(view)
+    let menu: UIEditMenuInteraction
+    if let existing = interactions[key], view.interactions.contains(where: { $0 === existing }) {
+      menu = existing
+    } else {
+      menu = UIEditMenuInteraction(delegate: nil)
+      view.addInteraction(menu)
+      interactions[key] = menu
+    }
+    let caret = view.selectedTextRange.map { view.caretRect(for: $0.end) } ?? CGRect(x: 8, y: 8, width: 1, height: 20)
+    menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: caret.midX, y: caret.minY)))
+    return true
+  }
+
+  private static func focusedTextView() -> UITextView? {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    for window in windows where window.isKeyWindow {
+      if let found = find(in: window) { return found }
+    }
+    return nil
+  }
+
+  private static func find(in view: UIView) -> UITextView? {
+    if let text = view as? UITextView, text.isFirstResponder { return text }
+    for child in view.subviews {
+      if let found = find(in: child) { return found }
+    }
+    return nil
   }
 }

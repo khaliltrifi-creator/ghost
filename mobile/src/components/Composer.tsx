@@ -10,7 +10,7 @@ import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import type { Attachment, Bot, ModelPolicy, ModelRef } from '@shared/types'
 import { fileQuote, isLongText, mimeOf, pastedTextName, shortPaths } from '@shared/lib/files'
 import * as Clipboard from 'expo-clipboard'
-import { canPasteFiles, clipboardHasFile, nativePaste, onPastedFiles, pastedFiles } from '../../modules/ghost-paste'
+import { canPasteFiles, clipboardHasFile, onPastedFiles, pastedFiles, showPasteMenu } from '../../modules/ghost-paste'
 import { File, Paths } from 'expo-file-system'
 import { useGroove } from '../lib/store'
 import { haptic } from '../lib/haptics'
@@ -52,6 +52,10 @@ const Recorder: typeof RecorderType | null = Platform.OS !== 'web' && requireOpt
 type Pick = { uri: string; name: string; mime: string }
 type Pending = { key: string; pick: Pick; done?: Attachment; failed?: string }
 const LONG_PASTE_JUMP = 400 // more text than this arriving in one change is a paste, not typing
+/** A focus this soon after a finger touched the box came from that tap (not from a reply or a widget). */
+const PASTE_TAP_MS = 800
+/** Wait for the keyboard before showing the Paste menu at the cursor. */
+const PASTE_MENU_DELAY_MS = 350
 
 // The @-mention list (Owner, 29 Nov 2026: match the PC). A choice is a bot, a routine or a plugin.
 type MentionChoice = { id: string; label: string; type: 'Bot' | 'Routine' | 'Plugin'; bot?: Bot; note?: string }
@@ -211,16 +215,19 @@ export function Composer({ bot, chatKey, onHeight, lift = 0, home = false, pause
     try {
       const got = await pasteClipboard()
       if (typeof got === 'string') { setText((t) => (t ? `${t}${/\s$/.test(t) ? '' : ' '}${got}` : got)); input.current?.focus() }
-      else { haptic('success'); upload(got); setFileWaiting(false) }
+      else { haptic('success'); upload(got) }
     } catch (e) { Alert.alert('Nothing to paste', (e as Error).message) }
   }
   // A very long paste into the field becomes a Markdown file in the tray instead of a wall of text (Owner, 24 Nov).
-  // A file on the clipboard: offer it above the box while typing, like a suggestion (checked without the paste prompt).
-  const [fileWaiting, setFileWaiting] = useState(false)
-  // Builds with iOS's own Paste for files (hold the field, Paste) don't need the chip (Owner, 8 Dec 2026); older builds keep it.
-  const checkClipboard = () => { if (canPasteFiles && !nativePaste) void clipboardHasFile().then(setFileWaiting) }
-  // On focus the clipboard is read only after the keyboard is up, so the read doesn't compete with its animation.
-  const checkClipboardSoon = () => { if (canPasteFiles && !nativePaste) setTimeout(checkClipboard, 450) }
+  // Pasting is iOS's own (KHA-81, Owner 9 Dec 2026): the "Paste copied file" chip is gone. One tap on the empty box
+  // brings up the keyboard and the system menu with Paste next to AutoFill; Paste takes text and any copied file.
+  const tappedAt = useRef(0)
+  const offerPaste = () => {
+    if (Date.now() - tappedAt.current > PASTE_TAP_MS || text.length) return
+    tappedAt.current = 0
+    // After the keyboard has come up, so the menu points at the cursor where it settled.
+    setTimeout(() => { if (input.current?.isFocused()) void showPasteMenu() }, PASTE_MENU_DELAY_MS)
+  }
   useEffect(() => onPastedFiles((picks) => {
     // Every chat's composer hears it; only the one being typed in takes the files.
     if (!picks.length || !input.current?.isFocused()) return
@@ -228,11 +235,6 @@ export function Composer({ bot, chatKey, onHeight, lift = 0, home = false, pause
     upload(picks)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [])
-  useEffect(() => {
-    if (!canPasteFiles || nativePaste) return
-    const sub = Clipboard.addClipboardListener(checkClipboard)
-    return () => Clipboard.removeClipboardListener(sub)
-  }, [])
   const changeText = (next: string) => {
     if (next.length - text.length >= LONG_PASTE_JUMP) {
       let a = 0
@@ -377,7 +379,8 @@ export function Composer({ bot, chatKey, onHeight, lift = 0, home = false, pause
       value={text}
       onChangeText={changeText}
       onSelectionChange={(e) => setCursor(e.nativeEvent.selection.end)}
-      onFocus={checkClipboardSoon}
+      onPressIn={() => { tappedAt.current = Date.now() }}
+      onFocus={offerPaste}
       placeholder={`Ask ${bot.name}`}
       placeholderTextColor={colors.text4}
       multiline
@@ -435,15 +438,6 @@ export function Composer({ bot, chatKey, onHeight, lift = 0, home = false, pause
               ))}
             </ScrollView>
           </View>
-        )}
-        {fileWaiting && !recording && (
-          <Pressable onPress={() => void paste()} style={({ pressed }) => [s.pasteChip, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel="Paste the copied file">
-            <Icon name="doc.on.clipboard" size={14} color={colors.text} />
-            <Text style={s.pasteChipText}>Paste copied file</Text>
-            <Pressable onPress={() => setFileWaiting(false)} hitSlop={10} accessibilityLabel="Hide">
-              <Icon name="xmark" size={12} color={colors.text3} />
-            </Pressable>
-          </Pressable>
         )}
         <Glass style={[s.field, (reply || tall) && s.fieldReply]} interactive
           onLayout={(e: LayoutChangeEvent) => { const { y, height } = e.nativeEvent.layout; setBox((b) => (b.mid === y + height / 2 ? b : { mid: y + height / 2, half: height / 2 })) }}>
@@ -509,8 +503,6 @@ export function Composer({ bot, chatKey, onHeight, lift = 0, home = false, pause
 const useStyles = themedStyles(colors => StyleSheet.create({
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   wrap: { paddingHorizontal: sizes.edge, paddingTop: 8 },
-  pasteChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6, paddingHorizontal: 14, height: 34, borderRadius: 17, backgroundColor: colors.group, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
-  pasteChipText: { color: colors.text, fontSize: 14, fontWeight: '500' },
   // @-mention popup above the box: a dark card, one row each (avatar/icon, name, grey type on the right).
   mentionMenu: { maxHeight: 260, marginBottom: 6, borderRadius: 20, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   mentionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 9 },

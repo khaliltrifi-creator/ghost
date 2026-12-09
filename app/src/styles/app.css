@@ -4812,3 +4812,7 @@ button.card-face:hover { transform: translateY(-2px); }
 .settings-desk { grid-template-columns: 244px 1fr; }
 .settings-content.desk, .settings-content[data-settings-active] { display: flex; flex-direction: column; }
 .settings-content[data-settings-active] > .settings-section-head { order: -1; }
+
+/* Split usage ring: each half takes its own window's colour (5-hour on top, weekly below). */
+.usage-meter-half.tone-high { color: var(--warn); }
+.usage-meter-half.tone-full { color: var(--danger); }

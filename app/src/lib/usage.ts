@@ -100,6 +100,16 @@ export function usageMeter(subscription?: Subscription): UsageMeter | null {
   return { windows, percent, tone: tone(percent ?? 0), plan, label: parts.join('. '), spend }
 }
 
+const SHORT_WINDOW = /session|5.?h|hour/i
+const LONG_WINDOW = /week|7.?d/i
+
+/** The split ring (Owner, 9 Dec 2026): the top half is the 5-hour window, the bottom half the weekly one. A half
+ *  whose window isn't known stays empty. Matched by label, because the order the plan reports them in varies. */
+export function meterHalves(meter: UsageMeter | null): { top?: MeterWindow; bottom?: MeterWindow } {
+  const windows = meter?.windows ?? []
+  return { top: windows.find((w) => SHORT_WINDOW.test(w.label)), bottom: windows.find((w) => LONG_WINDOW.test(w.label)) }
+}
+
 /** "in the last 7 days" / "today": the words for a range, the same in the meter and Usage and costs. */
 export const rangeWords = (days: number) => (days === 1 ? 'today' : `in the last ${days} days`)
 

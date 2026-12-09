@@ -17,7 +17,7 @@ registerHooks({
   },
 })
 
-const { creditLine, keepUsage, keyUsedText, meterSpend, onUsageKept, spendOf, usageHeadline, usageMeter, usageNote } = await import('../src/lib/usage.ts')
+const { creditLine, keepUsage, keyUsedText, meterHalves, meterSpend, onUsageKept, spendOf, usageHeadline, usageMeter, usageNote } = await import('../src/lib/usage.ts')
 const { keyStatusText } = await import('../src/lib/providerKey.ts')
 
 const plan = (spend) => ({
@@ -94,4 +94,21 @@ test('the note says where the dollars come from', () => {
   assert.match(usageNote(week, 'this PC'), /OpenRouter's own count for your key/)
   assert.match(usageNote({ ...week, billed: { source: 'records', exact: false } }, 'your PC'), /records on your PC; OpenRouter's bill can differ/)
   assert.doesNotMatch(usageHeadline({ ...week, since: undefined }), /since/)  // an older hub
+})
+
+test('the split ring puts the 5-hour window on top and the weekly one below, whatever order they come in', () => {
+  const m = usageMeter({ available: true, plan: 'Plus', windows: [
+    { label: 'Weekly', usedPercent: 19, resetAt: null }, { label: 'Session', usedPercent: 6, resetAt: null }] })
+  const halves = meterHalves(m)
+  assert.equal(halves.top?.percent, 6)
+  assert.equal(halves.bottom?.percent, 19)
+})
+
+test('the split ring leaves a half empty when that window is unknown', () => {
+  const m = usageMeter({ available: true, plan: 'Plus', windows: [{ label: '5h', usedPercent: 80, resetAt: null }] })
+  const halves = meterHalves(m)
+  assert.equal(halves.top?.percent, 80)
+  assert.equal(halves.top?.tone, 'high')
+  assert.equal(halves.bottom, undefined)
+  assert.deepEqual(meterHalves(null), { top: undefined, bottom: undefined })
 })

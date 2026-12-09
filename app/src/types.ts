@@ -124,6 +124,8 @@ export interface MetaItem extends BaseItem {
   kind: 'meta'
   variant: 'time' | 'messaged' | 'message-from' | 'notice' | 'routine' | 'route' | 'relay-thread'
   text?: string
+  /** notice: the workflow run whose report this is (the chat stops drawing that run live once it is here). */
+  workflowRun?: string
   bots?: string[]
   routines?: string[]
   /** relay-thread: how many messages passed between the two bots in this stretch of the chat. */

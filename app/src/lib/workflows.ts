@@ -18,11 +18,11 @@ export interface Attachment { ref: string; name: string; type: AttachType; missi
 export type StepState = 'running' | 'waiting' | 'done' | 'failed' | 'declined' | 'skipped'
 export interface RunStep {
   state: StepState; output?: string; error?: string; branch?: Branch; reason?: string; question?: string; file?: string
-  started?: number; finished?: number; files?: Attachment[]
+  started?: number; finished?: number; files?: Attachment[]; bot?: string
 }
 export interface WfRun {
   id: string; workflow: string; name: string; reason: string; state: 'running' | 'done' | 'failed' | 'declined' | 'stopped'
-  started: number; finished?: number; steps: Record<string, RunStep>
+  started: number; finished?: number; steps: Record<string, RunStep>; lead?: string; only?: string
 }
 
 export type Group = 'Inputs' | 'Steps' | 'Flow' | 'Board'

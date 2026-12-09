@@ -4874,6 +4874,8 @@ button.card-face:hover { transform: translateY(-2px); }
   .rail-usage .usage-meter { width: 38px; height: 38px; padding: 0; margin: 0; justify-content: center; background: none; }
   .rail-usage .usage-meter:hover { background: var(--surface-hover); }
   .rail-usage .usage-meter-ring { width: 24px; height: 24px; }
+  .usage-meter-ghost { color: var(--text-3); transition: color var(--t-fast); }
+  .usage-meter:hover .usage-meter-ghost, .usage-meter:focus-visible .usage-meter-ghost { color: var(--text); }
   .rail-usage .usage-meter-pop { top: auto; bottom: 0; left: calc(100% + 10px); transform: translateX(-4px); }
   /* What moved into the column leaves the sidebar. */
   .sidebar .sidebar-canvas, .sidebar .apps-wrap, .sidebar .sidebar-usage { display: none; }

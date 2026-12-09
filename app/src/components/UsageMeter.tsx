@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { hub } from '../lib/hub'
 import { useGroove } from '../lib/store'
+import { GHOST_PATH } from '../lib/ghostLogo'
 import { METER_DAYS, meterHalves, onUsageKept, spendOf, subscriptionPath, usageMeter, USAGE_REFRESH_MS, type MeterWindow, type Subscription } from '../lib/usage'
 
 // Two half-circles (r 9 around 12,12) with a small gap at 3 and 9 o'clock, both drawn from the left.
@@ -53,6 +54,10 @@ export function UsageMeter() {
       <svg className="usage-meter-ring" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
         <Half d={TOP_ARC} window={halves.top} />
         <Half d={BOTTOM_ARC} window={halves.bottom} />
+        {/* Our ghost in the middle, in the colour of the rail's buttons (Owner, 9 Dec 2026) */}
+        <svg className="usage-meter-ghost" x="6.75" y="6.75" width="10.5" height="10.5" viewBox="0 0 512 512">
+          <path d={GHOST_PATH} fill="currentColor" fillRule="evenodd" />
+        </svg>
       </svg>
       <span className="usage-meter-pop" aria-hidden="true">
         {meter.percent !== null && <b>{meter.plan}</b>}

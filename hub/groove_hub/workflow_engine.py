@@ -238,6 +238,8 @@ class Runner:
         elif kind == "agent":
             if not f.get("bot"):
                 raise ValueError("Pick a bot for this step.")
+            step["bot"] = f["bot"]  # the lead's chat draws "Messaged <bot>" while the run goes
+            self.deps.changed(run)
             step["output"] = await self.deps.ask_bot(f["bot"], fill(f.get("task", ""), text), run.get("lead") or "default")
             made = self.deps.files_in(step["output"]) if self.deps.files_in else []
             if made:

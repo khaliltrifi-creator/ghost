@@ -33,6 +33,8 @@ interface State {
   userName: string
   active: string
   chats: Record<string, ChatState>
+  /** Workflow runs as they go, by run id: the lead bot's chat draws their hand-off lines live (KHA-70). */
+  workflowRuns: Record<string, LiveWorkflowRun>
   unread: Record<string, boolean>
   markRead: (profile: string) => void
   newSince: Record<string, number | undefined>
@@ -137,6 +139,7 @@ export const useGroove = create<State>((set, get) => ({
   userName: prefs.userName || '',
   active: prefs.active || '',
   chats: {},
+  workflowRuns: {},
   unread: prefs.unread || {},
   markRead: (profile) => {
     get().set({ unread: { ...get().unread, [profile]: false }, newSince: { ...get().newSince, [profile]: undefined } })
@@ -657,12 +660,28 @@ function readVisible(profile: string) {
   void chatReads.mark(profile)
 }
 
+const WORKFLOW_KEEP_S = 15 * 60
+
+export interface LiveWorkflowRun {
+  id: string; name: string; lead?: string; only?: string; state: string; started: number; finished?: number
+  steps: Record<string, { state: string; bot?: string; started?: number; finished?: number }>
+}
+
 function handleMessage(msg: HubMessage) {
   if (msg.type === 'chat-read') {
     chatReads.receipt(msg.profile, msg.through)
     return
   }
   const s = useGroove.getState()
+  if (msg.type === 'workflow.run') {
+    const run = msg.run as LiveWorkflowRun
+    if (!run?.id || run.only) return
+    const now = Date.now() / 1000
+    // Finished runs stay until the lead's report is in its chat (the chat drops them then), at most 15 minutes.
+    const kept = Object.fromEntries(Object.entries(s.workflowRuns).filter(([, r]) => !r.finished || now - r.finished < WORKFLOW_KEEP_S))
+    useGroove.setState({ workflowRuns: { ...kept, [run.id]: run } })
+    return
+  }
   if (msg.type === 'preview') {
     // The newest message in a bot's chat, sent by the hub as it happens, for the chat list row.
     const st = useGroove.getState()

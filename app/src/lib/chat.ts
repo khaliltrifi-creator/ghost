@@ -214,16 +214,32 @@ function addWorkflowReport(items: Item[], text: string, ts?: number): boolean {
   if (!meta) return false
   const steps: { bot?: string; state?: string; id?: string; reply?: string }[] = Array.isArray(meta.steps) ? meta.steps : []
   const name = typeof meta.name === 'string' ? meta.name : 'workflow'
-  items.push({ id: uid('n'), kind: 'meta', variant: 'notice', text: `${WORKFLOW_WORDS[meta.state] ?? 'Ran'} workflow \u201c${name}\u201d`.slice(0, 120), ts })
+  items.push({ id: uid('n'), kind: 'meta', variant: 'notice', workflowRun: typeof meta.run === 'string' ? meta.run : undefined, text: `${WORKFLOW_WORDS[meta.state] ?? 'Ran'} workflow \u201c${name}\u201d`.slice(0, 120), ts })
   for (const step of steps) {
     if (!step.bot) continue
     const bot = handle(step.bot)
     items.push({ id: uid('m'), kind: 'meta', variant: 'messaged', bots: [bot], ts })
-    const delivery = { id: step.id || uid('wf'), target: bot, private: false }
+    const delivery = { id: step.id || uid('wf'), target: bot, private: true }
     if (step.state === 'done' && step.reply) addRelayAnswer(items, delivery, step.reply, ts)
     else if (step.state === 'failed') addRelayFailure(items, delivery, ts)
   }
   return true
+}
+
+/** A workflow the bot leads, while it runs: the same lines its report draws, as each teammate step starts and ends,
+ *  and nothing of the steps' answers (Owner, 9 Dec 2026: "as it's happening … only the final one"). */
+export function workflowLiveItems(run: { id: string; name: string; lead?: string; only?: string; started: number;
+  steps: Record<string, { state: string; bot?: string; started?: number }> }): Item[] {
+  const lead = run.lead || 'default'
+  const out: Item[] = [{ id: `wfl-${run.id}`, kind: 'meta', variant: 'notice', text: `Running workflow \u201c${run.name}\u201d`.slice(0, 120), ts: run.started }]
+  const steps = Object.entries(run.steps).sort(([, a], [, b]) => (a.started ?? 0) - (b.started ?? 0))
+  for (const [node, step] of steps) {
+    if (!step.bot || step.bot === lead) continue
+    const bot = handle(step.bot)
+    out.push({ id: `wfl-${run.id}-${node}-to`, kind: 'meta', variant: 'messaged', bots: [bot], ts: step.started })
+    if (step.state === 'done') out.push({ id: `wfl-${run.id}-${node}-from`, kind: 'meta', variant: 'message-from', bots: [bot], relay: 'answer', ts: step.started })
+  }
+  return out
 }
 
 function addRelayAnswer(items: Item[], delivery: RelayDelivery, reply: string, ts?: number, live = false) {

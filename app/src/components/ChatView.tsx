@@ -4,9 +4,9 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowDown, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerUpLeft, FileText, Forward, History, MoreHorizontal, Search, SmilePlus, SquarePen, Trash2, TriangleAlert, WifiOff, X } from 'lucide-react'
 import { hub, computerWord } from '../lib/hub'
-import { HOME_SINCE, loadOlderHistory, useGroove } from '../lib/store'
+import { HOME_SINCE, loadOlderHistory, useGroove, type LiveWorkflowRun } from '../lib/store'
 import { homeBot, homeGreeting, visitRows } from '../lib/home'
-import { DRAFT_SEND, foldRelays, groupSteps, isSilent, messageKey, plain, splitBubbles, splitChoices, splitDraft, type Draft } from '../lib/chat'
+import { DRAFT_SEND, foldRelays, workflowLiveItems, groupSteps, isSilent, messageKey, plain, splitBubbles, splitChoices, splitDraft, type Draft } from '../lib/chat'
 import { baseName, filesInText, shortPaths, withoutFileLines } from '../lib/files'
 import { usePhoneLayout } from '../lib/phoneLayout'
 import { usePhoneBackDismiss } from '../lib/phoneBack'
@@ -28,6 +28,23 @@ import { ChatImage, Markdown, MentionText } from './Markdown'
 import { RelayPill, RelayView } from './RelayView'
 import type { AssistantItem, Bot, IncomingItem, Item, Reaction, ToolItem, UserItem } from '../types'
 import { ask } from '../lib/ask'
+
+const OWN_STEP_SLACK_S = 0.5
+
+/** A workflow this bot leads, while it runs (KHA-70): its hand-off lines show as they happen, and the bot's work on
+ *  its own steps stays out of sight (the run's report brings the result). Gone once the report is in the chat. */
+function withWorkflowRuns(items: Item[], runs: LiveWorkflowRun[], profile: string): Item[] {
+  const mine = runs.filter((r) => (r.lead || 'default') === profile)
+  if (!mine.length) return items
+  const hidden = mine.flatMap((r) => Object.values(r.steps).filter((st) => st.bot === profile && st.started)
+    .map((st) => [st.started! - 1, (st.finished ?? Infinity) + OWN_STEP_SLACK_S] as const))
+  const shown = hidden.length
+    ? items.filter((it) => it.kind === 'user' || it.kind === 'meta' || !it.ts || !hidden.some(([a, b]) => it.ts! >= a && it.ts! <= b))
+    : items
+  const live = mine.filter((r) => !items.some((it) => it.kind === 'meta' && it.workflowRun === r.id)).flatMap((r) => workflowLiveItems(r))
+  return live.length ? [...shown, ...live] : shown
+}
+
 
 /** Files dragged over the chat fire dragover many times a second; this long without one means the drag is over. */
 const DRAG_HINT_IDLE_MS = 700
@@ -632,7 +649,9 @@ function Transcript({ bot }: { bot: Bot }) {
   const mounted = useRef(false)
   const phone = usePhoneLayout()
   const [away, setAway] = useState(false)
-  const items = useMemo(() => visitRows(chat?.items ?? [], since), [chat?.items, since])
+  const workflowRuns = useGroove((s) => s.workflowRuns)
+  const items = useMemo(() => withWorkflowRuns(visitRows(chat?.items ?? [], since), Object.values(workflowRuns), bot.profile),
+    [chat?.items, since, workflowRuns, bot.profile])
   const allSignins = useSignIns(bot.profile)
   const signins = useMemo(() => (since === null ? allSignins : allSignins.filter((card) => card.at >= since * 1000)), [allSignins, since])
   const deleted = useGroove((s) => s.deleted[bot.profile])

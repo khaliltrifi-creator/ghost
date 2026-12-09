@@ -1,0 +1,79 @@
+# Handoff: Ghost Bot on Hermes 1.0 (test copy and redesign)
+
+This is the running handoff for the Hermes 1.0 test copy and the redesign built on it. Read it first if you pick
+the work up from another account or machine. Update it with every change (Linear KHA-73).
+
+Last updated: 9 Dec 2026.
+
+## What this is
+
+- A test copy of Ghost Bot running on Hermes v1.0.0, kept apart from the live setup.
+- The redesign khalil asked for on 9 Dec 2026, modelled on how OpenBot (openbot.run) works. OpenBot 0.87.0 is
+  installed on the Mac for reference only. **Its license forbids commercial use: never copy its code, strings or
+  assets.** Look at how it behaves, then build our own version.
+- Linear project "Ghostbot": https://linear.app/khaliltrifi/project/ghostbot-2e47a90fc5eb. Every commit names its
+  KHA- issue.
+
+## Where things live
+
+| What | Where |
+|---|---|
+| Code (git worktree, branch `hermes-1.0`) | `~/GhostBot-hermes1` |
+| Hermes 1.0 home for the test bots | `~/GhostHermes-test` (own venv in `hermes-agent/venv`) |
+| Test hub state (token, approvals, workflows) | `~/Library/Application Support/GrooveBot-test` |
+| Test hub port | 7431 (localhost, and the Mac's Tailscale IP 100.100.154.37 when started with `GROOVE_LAN_HOST`) |
+| **Live setup, do not touch** | `~/GhostHermes`, the hub on port 7430, state in `~/Library/Application Support/GrooveBot`, branch `macbook` |
+
+Branch rules: `hermes-1.0` is local only. Nothing is pushed or merged without khalil saying so, and nothing goes
+into `main` without the friend Syst4n's approval. No Claude attribution or co-author lines on commits.
+
+## How to run the test copy
+
+```bash
+cd ~/GhostBot-hermes1/app && npm run build        # the hub serves app/dist
+cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.sh
+```
+
+- Open http://127.0.0.1:7431/ on the Mac, or `http://100.100.154.37:7431/#pair=<token>` on the iPhone over
+  Tailscale. The token is `token` in the test hub's `hub-state.json`.
+- After a frontend change, `npm run build` is enough: reload the page, no hub restart.
+- First start of Hermes 1.0 runs a "source completion" (about a minute). Until then the gateway says
+  `draining: update_paused`.
+- Tests: `scripts/test.sh`. Do not set `HERMES_HOME` when running them (test_usage_spend then opens the real
+  state.db and fails).
+- Node 24 is at `/opt/homebrew/opt/node@24/bin` (Homebrew's plain node can be broken).
+
+## Done so far (newest first)
+
+| Issue | Change | Main files |
+|---|---|---|
+| KHA-72 | The owner's letter avatar (initials of the name in Settings > You, "K" for Khalil) sits at the bottom of the side column and opens Settings. The gear, the sidebar's "You" row and the Settings item in the apps menu are gone. The phone keeps its own profile badge at the top of Home. | `components/PageRail.tsx`, `components/Sidebar.tsx`, `lib/initials.ts` |
+| KHA-71 | Tasks page (second icon in the side column, with a count of what waits for you). Each bot's latest work is a task in Needs you / Working / Done. The panel beside it shows what was asked, live steps, the answer, the approvals and questions with their buttons (Allow once, Deny, Allow in this chat, Always allow, or the question's answers), Stop, a reply box and Open in chat. + starts a new task with a chosen bot. Floating approval cards stay hidden on this page, since the panel shows them. | `lib/tasks.ts` (pure logic, tested in `app/tests/tasks.test.mjs`), `components/TasksPage.tsx`, `styles/tasks.css`, `components/ApprovalTray.tsx` |
+| KHA-66 to KHA-70 | Workflows page: builder, triggers, schedules, agents, conditions, approvals, attachments, image and video steps, results in the bot's chat, version and output history; Dana can create and run workflows from chat. | `components/workflows/`, `hub/groove_hub/workflow_*.py` |
+| KHA-65 | Side column with Bots, Workflows, Canvas, Skills and Plugins. | `components/PageRail.tsx` |
+| KHA-64 | Usage circle in two halves (5-hour on top, weekly below). | `components/UsageMeter.tsx` |
+| KHA-17 | Start script for the test hub on port 7431. | `scripts/start-test-hub.sh` |
+
+## Decisions
+
+- **Tasks are read from the bots' chats.** Each bot has one chat (Hermes session "Bot Chat"), so a task is that
+  chat's latest request and everything after it. Nothing new is stored and the hub did not change. OpenBot runs
+  several threads per agent at once; doing that here needs a session per task in the hub and a store keyed by
+  session instead of by bot. That is the main follow-up if khalil wants parallel tasks per bot.
+- Approvals: a hub "Needs your OK" card whose request the chat already draws (`inChat`) shows once, as the chat's
+  card, exactly as in the chat view.
+- The letter avatar uses the owner name the hub keeps (`/api/user`). The test hub's name was set to "Khalil" on
+  9 Dec 2026 to match the live one.
+
+## Checked
+
+- 9 Dec 2026, test hub on 7431: the Tasks page lists the three test bots; a task started from + reached Dana; her
+  `rm` of a throwaway file showed "Waiting for your OK", Allow once ran it and the task moved to Done with her
+  answer; a second one was denied and she reported she did not remove the file. Full `scripts/test.sh` passes.
+
+## Open items
+
+- Tasks on the phone layout: the page is reachable only from the side column, which the phone does not show.
+- Parallel tasks per bot (see Decisions).
+- A denied command's step still shows a check mark in Steps (Hermes reports the tool call as finished).
+- Approvals, voice and the iPhone on Hermes 1.0 have not had a full test yet.

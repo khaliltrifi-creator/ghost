@@ -73,6 +73,11 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
 
 ## Open items
 
+- **Tasks page rejected (KHA-71, 9 Dec 2026).** khalil wants it to look and behave exactly like OpenBot's Threads
+  page. Reference screenshots of OpenBot 0.87.0 and of our page are in `docs/openbot-ref/`. OpenBot's OpenRouter key
+  is rejected, so only its empty page (greyed example rows) could be studied. Rebuild waits on khalil's answers
+  about the populated list, what a click opens, threads per bot, naming and approvals. Do not guess.
+
 - Tasks on the phone layout: the page is reachable only from the side column, which the phone does not show.
 - Parallel tasks per bot (see Decisions).
 - A denied command's step still shows a check mark in Steps (Hermes reports the tool call as finished).

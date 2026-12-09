@@ -1,0 +1,153 @@
+/* The island (Island.tsx, island.rs): a black pill that grows out of the notch. */
+html.island-window,
+html.island-window body,
+html.island-window #root {
+  background: transparent !important;
+  height: 100%;
+  overflow: hidden;
+  margin: 0;
+}
+
+.island {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  color: #f5f5f7;
+  font: 13px/1.35 'Geist Variable', -apple-system, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Closed: flat on top (it hangs from the screen edge), round below, the bot left of the notch, the chip right. */
+.island-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: 0 0 14px 14px;
+  background: #000;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.island-who { display: flex; align-items: center; gap: 7px; min-width: 0; max-width: 110px; font-weight: 600; }
+.island-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.island-who img,
+.island-ask img { width: 18px; height: 18px; border-radius: 5px; object-fit: cover; flex: none; }
+.island-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(64, 196, 255, 0.16);
+  color: #7fd4ff;
+}
+.island-chip.permission,
+.island-chip.action { background: rgba(255, 176, 32, 0.16); color: #ffc65c; }
+
+/* Open: the same black, grown into a card. */
+.island-card {
+  margin: 0 auto;
+  padding: 38px 18px 14px;
+  border-radius: 0 0 26px 26px;
+  background: #000;
+  animation: island-grow 0.18s ease-out;
+}
+@keyframes island-grow { from { opacity: 0.4; transform: scaleY(0.6); transform-origin: top; } to { opacity: 1; transform: none; } }
+
+.island-ask { display: flex; gap: 12px; align-items: flex-start; }
+.island-ask img { width: 34px; height: 34px; border-radius: 9px; }
+.island-ask > div { min-width: 0; flex: 1; }
+.island-heading { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.island-next {
+  margin-left: auto;
+  border: 0;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.65);
+  font: inherit;
+  font-size: 11px;
+}
+.island-title { margin-top: 2px; color: rgba(255, 255, 255, 0.82); -webkit-user-select: text; user-select: text; }
+.island-detail {
+  margin: 8px 0 0;
+  max-height: 90px;
+  overflow: auto;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.7);
+  font: 11.5px/1.4 'Geist Mono Variable', ui-monospace, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.island-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.island-choice {
+  border: 0;
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  font: inherit;
+}
+.island-choice:hover { background: rgba(255, 255, 255, 0.18); }
+.island-choice.deny { color: #ff8a80; }
+
+.island-answer {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.island-answer input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; }
+.island-answer input::placeholder { color: rgba(255, 255, 255, 0.45); }
+.island-answer button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: #f5f5f7;
+  color: #000;
+}
+.island-answer button:disabled { background: rgba(255, 255, 255, 0.25); }
+
+.island-error { margin-top: 8px; color: #ff8a80; font-size: 12px; }
+
+.island-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.island-foot button { border: 0; padding: 7px 14px; border-radius: 10px; font: inherit; font-weight: 600; }
+.island-later { background: none; color: rgba(255, 255, 255, 0.6); }
+.island-later:hover { color: #fff; }
+.island-open-app { background: #f5f5f7; color: #000; }
+
+/* Questions the bot wrote in its answer: a box each. */
+.island-written { max-height: 300px; overflow: auto; }
+.island-question { margin-top: 12px; }
+.island-question-text { font-weight: 600; color: rgba(255, 255, 255, 0.9); -webkit-user-select: text; user-select: text; }
+.island-question .island-choices,
+.island-question .island-answer { margin-top: 6px; }
+.island-choice.picked { background: rgba(64, 196, 255, 0.25); color: #7fd4ff; }
+.island-send { display: block; margin: 12px 0 0 auto; border: 0; padding: 6px 14px; border-radius: 10px; background: #f5f5f7; color: #000; font: inherit; font-weight: 600; }
+.island-send:disabled { opacity: 0.35; }

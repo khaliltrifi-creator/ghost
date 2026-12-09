@@ -32,6 +32,29 @@ fn panel_class() -> Option<&'static objc2::runtime::AnyClass> {
     })
 }
 
+/// The island's panel: like the box's, and macOS may not push it below the menu bar (it sits on the notch).
+fn island_class() -> Option<&'static objc2::runtime::AnyClass> {
+    use crate::mac_shell::Rect;
+    use objc2::runtime::{AnyClass, AnyObject, Sel};
+    use objc2::sel;
+    use std::sync::OnceLock;
+
+    extern "C-unwind" fn unchanged(_this: *mut AnyObject, _cmd: Sel, frame: Rect, _screen: *mut AnyObject) -> Rect {
+        frame
+    }
+    static CLASS: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
+    *CLASS.get_or_init(|| {
+        let mut builder = objc2::runtime::ClassBuilder::new(c"GhostBotIslandPanel", panel_class()?)?;
+        unsafe {
+            builder.add_method(
+                sel!(constrainFrameRect:toScreen:),
+                unchanged as extern "C-unwind" fn(_, _, _, _) -> _,
+            );
+        }
+        Some(builder.register())
+    })
+}
+
 /// Turn the box's window into a non-activating panel, as Spotlight's is: it opens on the Space you are on, even
 /// over a full-screen app, and takes the keyboard without switching you to Ghost Bot's own Space. A plain window
 /// can't: macOS showed it on the main window's Space instead.
@@ -52,6 +75,75 @@ pub fn style(window: &tauri::WebviewWindow) {
     }
     // The same dark Liquid Glass as the main window's sidebar, rounded like the box (styles/quickAsk.css).
     crate::mac_shell::apply_glass(window, BOX_CORNER_RADIUS, BOX_GLASS_TINT);
+}
+
+/// The island (island.rs): the same non-activating panel, over the menu bar, with no glass (the page draws a black
+/// pill that blends into the notch).
+pub fn style_island(window: &tauri::WebviewWindow) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    let (Ok(ns_window), Some(panel)) = (window.ns_window(), island_class()) else { return };
+    unsafe {
+        let ns_window = ns_window.cast::<AnyObject>();
+        objc2::ffi::object_setClass(ns_window, panel);
+        let mask: usize = msg_send![ns_window, styleMask];
+        let _: () = msg_send![ns_window, setStyleMask: mask | NONACTIVATING_PANEL];
+        let behavior = CAN_JOIN_ALL_SPACES | IGNORES_CYCLE | FULL_SCREEN_AUXILIARY;
+        let _: () = msg_send![ns_window, setCollectionBehavior: behavior];
+        let _: () = msg_send![ns_window, setLevel: ISLAND_LEVEL];
+        let _: () = msg_send![ns_window, setFloatingPanel: true];
+        let _: () = msg_send![ns_window, setHidesOnDeactivate: false];
+        let _: () = msg_send![ns_window, setAcceptsMouseMovedEvents: true];
+    }
+}
+
+/// Above the menu bar and its icons (NSPopUpMenuWindowLevel), so the pill sits on the notch and takes the clicks.
+const ISLAND_LEVEL: isize = 101;
+
+/// Put the island back above the menu bar and in front (showing the window can lower it again).
+pub fn island_front(window: &tauri::WebviewWindow) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    let Ok(ns_window) = window.ns_window() else { return };
+    unsafe {
+        let ns_window = ns_window.cast::<AnyObject>();
+        let _: () = msg_send![ns_window, setLevel: ISLAND_LEVEL];
+        let _: () = msg_send![ns_window, orderFrontRegardless];
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Point {
+    x: f64,
+    y: f64,
+}
+
+unsafe impl objc2::encode::Encode for Point {
+    const ENCODING: objc2::encode::Encoding =
+        objc2::encode::Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+}
+
+/// Where the pointer is, in points from the top-left of the screen with the menu bar (as window positions are).
+pub fn mouse_location() -> Option<(f64, f64)> {
+    use crate::mac_shell::Rect;
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    let (event, screen) = (AnyClass::get(c"NSEvent")?, AnyClass::get(c"NSScreen")?);
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let at: Point = msg_send![event, mouseLocation];
+        let screens: *mut AnyObject = msg_send![screen, screens];
+        if screens.is_null() {
+            return None;
+        }
+        let count: usize = msg_send![screens, count];
+        if count == 0 {
+            return None;
+        }
+        let first: *mut AnyObject = msg_send![screens, objectAtIndex: 0usize];
+        let frame: Rect = msg_send![first, frame];
+        Some((at.x, frame.height - at.y))
+    })
 }
 
 /// The box's corner radius; styles/quickAsk.css rounds the page to match.

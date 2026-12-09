@@ -18,6 +18,10 @@
 .task-start textarea::placeholder, .task-reply textarea::placeholder { color: var(--text-3); }
 .task-send { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--text); color: var(--bg); flex: none; }
 .task-send:disabled { background: var(--text-4); color: var(--bg); opacity: .7; }
+.task-mic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--text-2); flex: none; }
+.task-mic:hover { background: var(--row-hover); color: var(--text); }
+.task-mic.on { background: color-mix(in srgb, #ff453a 22%, transparent); color: #ff6961; }
+.task-mic:disabled { opacity: .5; }
 
 .task-picker { position: relative; flex: none; }
 .task-picker-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 15px; color: var(--text);
@@ -158,3 +162,15 @@
 @media (max-width: 720px) {
   .chat-tabs { justify-content: flex-start; top: 64px; }
 }
+
+/* Questions a bot wrote in its answer (QuestionsCard.tsx): each with its own box and any choices it offered. */
+.text-question { display: grid; gap: 8px; }
+.text-question + .text-question { margin-top: 6px; }
+.text-question-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.text-question-choice { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--row-hover); color: var(--text); font-size: 13px; }
+.text-question-choice.picked { background: color-mix(in srgb, var(--link) 22%, transparent); color: var(--link); }
+.text-question-input {
+  width: 100%; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line, rgba(255,255,255,.08));
+  background: transparent; color: var(--text); font: inherit; font-size: 14px; outline: none;
+}
+.text-question-input:focus { border-color: var(--link); }

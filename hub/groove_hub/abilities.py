@@ -641,6 +641,16 @@ SHARE_NOTE = ("[Groove sharing: To give the user a file, save it on this compute
               "with a file path or link, repeat it in your reply so the user can open it.]")
 
 
+# Owner, 9 Dec 2026: questions written into a reply go unseen; asked with the clarify tool they become a card in the
+# app (lettered choices, several picks, "Something else") and on the Mac's island at the top of the screen.
+ASK_NOTE = ("[Groove questions: When you need an answer or a choice from the user before you can go on, ask with the "
+            "clarify tool, not in your reply text: put all independent questions in one call, give choices whenever the "
+            "answer is one of a few options (recommended first), set multi_select when several can apply, and leave "
+            "choices out only for open answers like dates or budgets. Then wait for the answers. Don't end a reply "
+            "with questions the user has to spot in the text.]")
+ASK_MIN_WORDS = 4
+
+
 MEMORY_REQUEST = re.compile(r"^(?:please\s+)?(?:remember\b|save\b[^\n]{0,40}\bmemory\b)", re.I)
 
 
@@ -663,6 +673,8 @@ def turn_notes(profile: str, text: str, bots: list[dict], skills: list[dict], co
         notes.append(BROWSER_NOTE)
     if SHARE.search(text):
         notes.append(SHARE_NOTE)
+    if len(text.split()) >= ASK_MIN_WORDS:
+        notes.append(ASK_NOTE)
     if conf.get("setup") == "read-only" and (MEMORY_REQUEST.match(text.strip()) or EDIT_BOT.search(text)):
         notes.append(READONLY_NOTE)
     return notes, files

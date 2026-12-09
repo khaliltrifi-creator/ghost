@@ -11,6 +11,7 @@ import './styles/polish.css'
 import './styles/quickAsk.css'
 import './styles/approvals.css'
 import './styles/pcPolish.css'
+import './styles/island.css'
 import { App } from './App'
 import { isMacDesktop, isTauri, isWindowsDesktop } from './lib/hub'
 import { routeExternalLinks } from './lib/open'
@@ -25,11 +26,16 @@ installLabelledCopy()
 installFocusRing()
 
 // The floating Ask box (quick_ask.rs, Mac and Windows) is a second window on the same page: it draws only the box.
-const isQuickAskWindow = () =>
-  isTauri() && (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } })
-    .__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'quick'
+const windowLabel = () =>
+  isTauri() ? (window as { __TAURI_INTERNALS__?: { metadata?: { currentWindow?: { label?: string } } } })
+    .__TAURI_INTERNALS__?.metadata?.currentWindow?.label : undefined
+const isQuickAskWindow = () => windowLabel() === 'quick'
 
-if (isQuickAskWindow()) {
+// The island at the top of the screen (island.rs, Mac) is a third window on the same page: it draws only the pill.
+if (windowLabel() === 'island') {
+  document.documentElement.classList.add('island-window')
+  void import('./components/Island').then(({ Island }) => createRoot(document.getElementById('root')!).render(<Island />))
+} else if (isQuickAskWindow()) {
   document.documentElement.classList.add('quick-ask-window')
   // Windows draws the box with its own Acrylic glass and smaller corners (quick_ask_windows.rs).
   if (isWindowsDesktop()) document.documentElement.classList.add('quick-ask-windows')

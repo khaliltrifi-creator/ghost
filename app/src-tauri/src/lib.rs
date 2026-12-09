@@ -8,6 +8,8 @@
 #[cfg(any(target_os = "macos", windows))]
 mod mac_files;
 #[cfg(target_os = "macos")]
+mod island;
+#[cfg(target_os = "macos")]
 mod mac_hub;
 #[cfg(target_os = "macos")]
 mod mac_login;
@@ -34,6 +36,11 @@ use tauri::Emitter;
 use tauri::Manager;
 
 const HUB_PORT: u16 = 7430;
+
+/// The hub's port: 7430, or GROOVE_HUB_PORT as the hub itself reads it (the test copy runs one on 7431).
+fn hub_port() -> u16 {
+    std::env::var("GROOVE_HUB_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(HUB_PORT)
+}
 
 #[derive(Serialize)]
 struct HubInfo {
@@ -65,7 +72,7 @@ fn read_token() -> Option<String> {
 }
 
 fn hub_up() -> bool {
-    let addr: SocketAddr = ([127, 0, 0, 1], HUB_PORT).into();
+    let addr: SocketAddr = ([127, 0, 0, 1], hub_port()).into();
     TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok()
 }
 
@@ -73,7 +80,7 @@ fn hub_up() -> bool {
 /// (about 3 s) and start one only if it never answers. The hub normally runs on its own (watchdog).
 #[cfg(desktop)]
 fn hub_running() -> bool {
-    let addr: SocketAddr = ([127, 0, 0, 1], HUB_PORT).into();
+    let addr: SocketAddr = ([127, 0, 0, 1], hub_port()).into();
     (0..3).any(|i| {
         if i > 0 {
             std::thread::sleep(Duration::from_millis(500));
@@ -201,7 +208,7 @@ async fn hub_info(app: tauri::AppHandle) -> Result<HubInfo, String> {
     for _ in 0..160 {
         if hub_up() {
             if let Some(token) = read_token() {
-                return Ok(HubInfo { url: format!("http://127.0.0.1:{HUB_PORT}"), token });
+                return Ok(HubInfo { url: format!("http://127.0.0.1:{}", hub_port()), token });
             }
         }
         std::thread::sleep(Duration::from_millis(250));
@@ -495,7 +502,19 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             mac_login::mac_startup,
             #[cfg(target_os = "macos")]
-            mac_login::set_open_at_login
+            mac_login::set_open_at_login,
+            #[cfg(target_os = "macos")]
+            island::island_update,
+            #[cfg(target_os = "macos")]
+            island::island_items,
+            #[cfg(target_os = "macos")]
+            island::island_fit,
+            #[cfg(target_os = "macos")]
+            island::island_later,
+            #[cfg(target_os = "macos")]
+            island::island_answer,
+            #[cfg(target_os = "macos")]
+            island::island_open
         ])
         .build(tauri::generate_context!())
         .expect("error while running Ghost Bot")

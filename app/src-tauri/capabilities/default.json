@@ -4,7 +4,8 @@
   "description": "What the Ghost Bot window may ask the shell to do",
   "windows": [
     "main",
-    "quick"
+    "quick",
+    "island"
   ],
   "permissions": [
     "core:default",

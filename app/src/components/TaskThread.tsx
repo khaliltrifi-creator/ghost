@@ -9,6 +9,7 @@ import { useGroove } from '../lib/store'
 import { accentVars } from './Avatar'
 import { ApprovalCard, ComputerCard, MetaLine, ToolRow } from './Cards'
 import { Bubble, groupItems, StatusLine } from './ChatView'
+import { QuestionsCard } from './QuestionsCard'
 import { NeedsYouCard } from './NeedsYouCard'
 import { TaskIcon } from './TaskIcon'
 import { taskTitle, type BotTask } from '../lib/tasks'
@@ -134,6 +135,7 @@ export function TaskThread({ task, bot, archived, onArchive, onClose }: {
       <Transcript task={task} bot={bot} />
       <div className="task-foot">
         <NeedsYouCard profile={task.chatKey} actionsOf={task.pending ? task.profile : undefined} name={bot.name} asks={task.asks} step={step} onTypeAnswer={() => setFocusKey((n) => n + 1)} />
+        {!task.asks.length && !task.pending && <QuestionsCard chatKey={task.chatKey} name={bot.name} questions={task.questions} />}
         <ThreadComposer task={task} name={bot.name} focusKey={focusKey} />
       </div>
     </section>

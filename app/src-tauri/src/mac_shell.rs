@@ -199,11 +199,11 @@ pub fn update_mac_shell(app: AppHandle, bots: Vec<BotEntry>, unread: u32) -> Res
 /// A CGRect for the Objective-C calls below (64-bit macOS: doubles).
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Rect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+pub(crate) struct Rect {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) width: f64,
+    pub(crate) height: f64,
 }
 
 unsafe impl objc2::encode::Encode for Rect {

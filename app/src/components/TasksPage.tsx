@@ -3,8 +3,10 @@
  *  Waiting / Archived; a click opens the task in a panel on the right (components/TaskThread). A task started here
  *  waits a few seconds so Undo can take it back. The data is the bots' own chats (lib/tasks.ts). */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, Check, ChevronDown, ChevronLeft, Search, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronLeft, Mic, Search, Square, X } from 'lucide-react'
 import { loadChat, useGroove } from '../lib/store'
+import { hub } from '../lib/hub'
+import { useVoiceRecording } from '../lib/voiceRecording'
 import { threadKey, useThreads } from '../lib/threads'
 import { useApprovals } from '../lib/approvalsLive'
 import { useTaskArchive } from '../lib/taskArchive'
@@ -62,7 +64,7 @@ export function useNeedsYou(): number {
 
 /** A held task shown under Waiting until it goes to the bot. */
 function heldAsTask(h: HeldTask): BotTask {
-  return { profile: h.profile, chatKey: h.profile, key: h.id, state: 'waiting', request: h.text, from: '', answer: '', ts: h.at / 1000, turn: [], asks: [], pending: 0 }
+  return { profile: h.profile, chatKey: h.profile, key: h.id, state: 'waiting', request: h.text, from: '', answer: '', ts: h.at / 1000, turn: [], asks: [], pending: 0, questions: [] }
 }
 
 function BotPicker({ bots, value, onChange }: { bots: Bot[]; value: string; onChange: (profile: string) => void }) {
@@ -111,7 +113,15 @@ function BotPicker({ bots, value, onChange }: { bots: Bot[]; value: string; onCh
 
 function StartBox({ bots, profile, setProfile }: { bots: Bot[]; profile: string; setProfile: (p: string) => void }) {
   const start = useTaskHold((s) => s.start)
+  const say = useGroove((s) => s.say)
   const [text, setText] = useState('')
+  // The mic writes what Owner says into the box (Owner, 9 Dec 2026); it is sent with the arrow, like typed text.
+  const voice = useVoiceRecording(profile, async (blob) => {
+    const { text: spoken } = await hub.transcribe(blob)
+    if (!spoken) { say('I did not catch any speech.'); return }
+    setText((now) => (now.trim() ? `${now.trimEnd()} ${spoken}` : spoken))
+  }, (message) => say(`Dictation: ${message}`))
+  const listening = voice.status === 'recording' || voice.status === 'starting'
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const value = text.trim()
@@ -122,9 +132,19 @@ function StartBox({ bots, profile, setProfile }: { bots: Bot[]; profile: string;
   return (
     <form className="task-start" onSubmit={submit}>
       <BotPicker bots={bots} value={profile} onChange={setProfile} />
-      <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Describe the task"
+      <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)}
+        placeholder={listening ? 'Listening…' : voice.status === 'transcribing' ? 'Writing down what you said…' : 'Describe the task'}
         aria-label="What do you want to get done?"
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) submit(e) }} />
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) submit(e)
+          else if (e.key === 'Escape' && listening) void voice.finish('cancel')
+        }} />
+      <button type="button" className={`task-mic${listening ? ' on' : ''}`} disabled={!profile || voice.status === 'transcribing'}
+        onClick={() => void (listening ? voice.finish('stop') : voice.start())}
+        aria-label={listening ? 'Stop and write it down' : 'Speak the task'} title={listening ? 'Stop (Esc throws it away)' : 'Speak the task'}>
+        {voice.status === 'transcribing' || voice.status === 'starting' ? <span className="spinner sm" />
+          : listening ? <Square size={12} fill="currentColor" /> : <Mic size={16} />}
+      </button>
       <button type="submit" className="task-send" disabled={!text.trim() || !profile} aria-label="Start task"><ArrowUp size={16} /></button>
     </form>
   )

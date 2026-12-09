@@ -97,4 +97,31 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
   Known gaps: thread replies set the bot list preview; notifications still come only from Bot Chat; replying to a
   message inside a thread tab quotes into the bot's chat. Phone design of the tabs and Tasks page: to discuss with
   khalil.
+- **The island (KHA-71, 9 Dec 2026, Mac).** A black pill at the top of the screen around the notch, like OpenBot's
+  (looked at, not copied; its pictures are `docs/openbot-ref/30-31-island-*.jpg`). It shows when a bot waits for
+  khalil: a question, a permission for a command, or a hub-held action (an email to send). Closed it shows the bot
+  and a chip (Question, Approval, or "N waiting"); hover or click opens the ask, answered with a pick, a typed answer,
+  or Allow/Deny ("Send it" for an email). "Later" hides it until a new ask comes; "Open in Ghost Bot" opens the chat
+  or thread. The main window works out the list (`lib/island.ts`, sent from `lib/macShell.ts`), the shell owns the
+  window (`src-tauri/src/island.rs`, a non-activating panel above the menu bar, `quick_ask_mac.rs::style_island`),
+  and the page is `components/Island.tsx` + `styles/island.css`. Tests: `app/tests/island.test.mjs`.
+  To run a separate test Mac app against the test hub (never the live one): the shell now reads `GROOVE_HUB_PORT`
+  like the hub does; build `npx tauri build --debug --bundles app -c '{"identifier":"ai.groove.bot.test",
+  "productName":"Ghost Bot Test"}'` and start its binary with `GROOVE_HUB_PORT=7431`,
+  `GROOVE_STATE_DIR=~/Library/Application Support/GrooveBot-test`, `HERMES_HOME=~/GhostHermes-test` (its Ask
+  shortcut is off in `~/Library/Application Support/ai.groove.bot.test/quick-ask.json` so it doesn't fight the live
+  app's Alt+Space).
+  The island window sits above the menu bar (level 101, `island_front`) and macOS may not push it down
+  (`constrainFrameRect` is overridden in `GhostBotIslandPanel`). A window in the background gets no mouse-over
+  events, so the shell polls the pointer every 120 ms and sends `island-hover` to the page. Tested on the test app:
+  hover opens and closes it, a typed answer and Deny went through, "Open in Ghost Bot" opened the thread's tab.
+  Screenshots: `docs/openbot-ref/32-37-ours-*.jpg`.
+- **Bots ask with their question tool (KHA-71, 9 Dec 2026).** A per-turn note (`abilities.ASK_NOTE`, messages of 4+
+  words) tells bots to ask with Hermes' clarify tool (choices, multi_select) instead of writing questions in the reply,
+  so they show as the lettered card. Tested: Dana asked "Where would you fly from?" and the Lisbon questions with
+  choices. Questions a bot still writes in plain text are found in its last answer (`lib/tasks.ts questionsIn`: a
+  list like "where …, how many …, and what's …?" splits into one question each, "X or Y?" gives two choices) and the
+  task waits for khalil with a card of answer boxes (`QuestionsCard.tsx`); the island shows them too.
+- **Mic in the task box (KHA-71).** The "Describe the task" box has a mic: it records, the hub transcribes, and the
+  text lands in the box to send with the arrow (Esc throws a recording away).
 - Approvals, voice and the iPhone on Hermes 1.0 have not had a full test yet.

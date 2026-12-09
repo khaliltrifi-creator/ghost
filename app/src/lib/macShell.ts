@@ -12,9 +12,10 @@ import { avatarSvg } from '../components/Avatar'
 import type { Attachment } from '../types'
 import { watchBoxAnswer } from './boxAnswer'
 import { fileTarget, isWorking } from './quickAsk'
-import { useGroove } from './store'
+import { openWhenListed, useGroove } from './store'
 import { useApprovals } from './approvalsLive'
 import type { ApprovalChoice } from './approvals'
+import { TEXT_QUESTION, islandItems, type IslandAnswer } from './island'
 
 const UPDATE_DELAY_MS = 300
 
@@ -122,6 +123,34 @@ function snapshot(): { bots: ShellBot[]; unread: number } {
   return { bots, unread: bots.filter((b) => b.unread).length }
 }
 
+/** What waits for Owner, for the island at the top of the screen (island.rs). */
+function islandSnapshot() {
+  const s = useGroove.getState()
+  const pictures = new Map(s.bots.map((b) => [b.profile, pictureOf(b)]))
+  return islandItems(s.chats, s.bots, useApprovals.getState().list, (p) => pictures.get(p) ?? '')
+}
+
+/** An answer, Allow or Deny given on the island: sent as if given in the app. */
+function islandAnswer(answer: IslandAnswer) {
+  const s = useGroove.getState()
+  if (answer.id.startsWith(TEXT_QUESTION)) {
+    void s.send(answer.chatKey, answer.value).catch((e: Error) => s.say(`Your answer was not sent: ${e.message}`))
+    return
+  }
+  if (answer.kind === 'action') {
+    if (answer.value === 'once' || answer.value === 'deny') void useApprovals.getState().decide(answer.id, answer.value)
+    return
+  }
+  void s.answer(answer.chatKey, answer.id, answer.value)
+}
+
+/** "Open in Ghost Bot" on the island: the bot's chat, on the thread the ask is in. */
+function islandOpen({ profile, chatKey }: { profile: string; chatKey: string }) {
+  const s = useGroove.getState()
+  s.set({ page: 'chat', mobileView: 'chat', chatTab: { ...s.chatTab, [profile]: chatKey } })
+  openWhenListed(profile)
+}
+
 /** Start keeping the Mac shell (or, on Windows, the Ask box) in step with the page. Returns a stop function. */
 export function startMacShell(): () => void {
   const mac = hasMacMenu()
@@ -145,10 +174,30 @@ export function startMacShell(): () => void {
       .then(({ invoke }) => invoke('update_mac_shell', next))
       .catch((e) => console.warn('Mac menu update failed', e))
   }
-  const schedule = () => { if (!timer) timer = window.setTimeout(push, UPDATE_DELAY_MS) }
+  let lastIsland = ''
+  const pushIsland = () => {
+    if (!mac) return
+    const items = islandSnapshot()
+    const key = JSON.stringify(items)
+    if (key === lastIsland) return
+    lastIsland = key
+    void import('@tauri-apps/api/core')
+      .then(({ invoke }) => invoke('island_update', { items }))
+      .catch((e) => console.warn('Island update failed', e))
+  }
+  const schedule = () => { if (!timer) timer = window.setTimeout(() => { push(); pushIsland() }, UPDATE_DELAY_MS) }
 
   const offStore = useGroove.subscribe(schedule)
+  const offApprovals = useApprovals.subscribe(schedule)
   schedule()
+  let offIsland: (() => void)[] = []
+  if (mac) void import('@tauri-apps/api/event')
+    .then(({ listen }) => Promise.all([
+      listen<IslandAnswer>('groove-island-answer', (e) => islandAnswer(e.payload)),
+      listen<{ profile: string; chatKey: string }>('groove-island-open', (e) => islandOpen(e.payload)),
+    ]))
+    .then((offs) => (disposed ? offs.forEach((off) => off()) : (offIsland = offs)))
+    .catch(() => {})
   if (mac) void import('@tauri-apps/api/event')
     .then(({ listen }) => listen<string>('groove-menu', (e) => runMenuAction(e.payload)))
     .then((unlisten) => (disposed ? unlisten() : (offMenu = unlisten)))
@@ -197,6 +246,8 @@ export function startMacShell(): () => void {
   return () => {
     disposed = true
     offStore()
+    offApprovals()
+    offIsland.forEach((off) => off())
     offMenu?.()
     offReply?.()
     offFiles?.()

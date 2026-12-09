@@ -34,6 +34,65 @@ export interface BotTask {
   pending: number
   activity?: string
   error?: string
+  /** Questions the bot wrote in its last answer, for Owner to answer (Owner, 9 Dec 2026: "it shouldn't be silent"). */
+  questions: TextQuestion[]
+}
+
+/** A question a bot wrote in its answer, and the choices it offered, if any ("beaches or city sightseeing"). */
+export interface TextQuestion { text: string; choices: string[] }
+
+/** Words a question part starts with, so "where …, how many …, and what's …?" splits into three questions. */
+const QUESTION_START = /^(?:(?:and|also|or|so|plus)\s+)?(?:(?:roughly|approximately|just|ideally)\s+)?(?:who|whom|whose|what|what's|whats|when|where|which|why|how|would|will|do|does|did|are|is|can|could|should|shall|have|has|any|anything|want|wanna)\b/i
+const LEAD_IN = /^(?:(?:also|and|so|plus|lastly|finally|oh)\b[,:]?\s+)+/i
+const MAX_QUESTIONS = 8
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** "Would you prefer beaches or city sightseeing?" offers two answers to pick from. */
+function choicesOf(question: string): string[] {
+  const m = /\b(?:prefer|rather|like|want)\s+(.+?)\s+or\s+(.+?)\?$/i.exec(question)
+  if (!m) return []
+  const first = m[1].replace(/^(?:to\s+|a\s+|an\s+|the\s+)/i, '')
+  return [first, m[2]].map((c) => capital(c.trim())).filter((c) => c.length > 0 && c.length <= 60 && !c.includes(','))
+}
+
+/** One sentence that ends in "?", split into its questions when it lists several. */
+function splitQuestion(sentence: string): string[] {
+  let text = sentence.replace(/^[\s>*#-]*(?:\d+[.)]\s*)?/, '').replace(/\*\*/g, '').trim()
+  // "To put together flights: where would you fly from?" asks only the part after the colon.
+  const colon = text.lastIndexOf(':')
+  if (colon > 0 && QUESTION_START.test(text.slice(colon + 1).trim().replace(LEAD_IN, ''))) text = text.slice(colon + 1).trim()
+  text = text.replace(LEAD_IN, '')
+  const body = text.replace(/\?+$/, '')
+  const parts = body.split(/,\s*/).map((p) => p.trim()).filter(Boolean)
+  if (parts.length > 1 && parts.every((p) => QUESTION_START.test(p))) {
+    return parts.map((p) => capital(p.replace(/^(?:and|or|plus)\s+/i, '')) + '?')
+  }
+  return [capital(text)]
+}
+
+/** The questions a bot asked in an answer, in order, at most eight. */
+export function questionsIn(answer: string): TextQuestion[] {
+  const text = answer.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, (m) => m.slice(1, -1))
+  const sentences = text.split(/\n+/).flatMap((line) => line.split(/(?<=[.!?])\s+(?=[A-Z*"'(])/))
+  const found: TextQuestion[] = []
+  for (const sentence of sentences) {
+    if (!sentence.trim().endsWith('?')) continue
+    for (const q of splitQuestion(sentence.trim())) {
+      if (q.length < 4 || found.some((f) => f.text === q)) continue
+      found.push({ text: q, choices: choicesOf(q) })
+    }
+  }
+  return found.slice(0, MAX_QUESTIONS)
+}
+
+/** Owner's answers as one reply: each answered question, then its answer. Blank answers are left out. */
+export function replyToQuestions(questions: TextQuestion[], answers: string[]): string {
+  const lines = questions.flatMap((q, i) => {
+    const a = (answers[i] ?? '').trim()
+    return a ? [questions.length === 1 ? a : `${q.text} ${a}`] : []
+  })
+  return lines.join('\n')
 }
 
 export const SECTION_LABEL: Record<TaskSection, string> = { needs: 'Needs you', working: 'Working', waiting: 'Waiting', archived: 'Archived' }
@@ -88,7 +147,7 @@ export function threadTaskOf(thread: TaskThreadInfo, chat: ChatState | undefined
   const base = chat ? taskOf(chat, pending, true) : null
   if (base) return { ...base, profile, chatKey: thread.key, key: thread.key, title: thread.title, ts: thread.created }
   return { profile, chatKey: thread.key, key: thread.key, title: thread.title, state: 'waiting', request: thread.title, from: '', answer: '',
-    ts: thread.created, turn: [], asks: [], pending }
+    ts: thread.created, turn: [], asks: [], pending, questions: [] }
 }
 
 /** The task a bot's chat shows now, or null when the chat has no request yet (or isn't loaded). A thread's
@@ -105,13 +164,18 @@ export function taskOf(chat: ChatState | undefined, pending = 0, whole = false):
   const last = answers.at(-1)
   // A thread can hold several requests: only an error after the last one fails the task.
   const error = [...items.slice(Math.max(requestIndex(items), 0))].reverse().find((i) => i.kind === 'error')
+  const settled = !pending && !asks.length && chat.status !== 'sending' && !WORKING.has(chat.status) && !error
+    && !(last?.kind === 'assistant' && last.stopped)
+  // Questions count only in the answer that ends the chat: once Owner writes again, they are answered.
+  const questions = settled && last?.kind === 'assistant' && items.at(-1) === last ? questionsIn(last.text) : []
   const state: TaskState = pending || asks.some((a) => a.ask === 'approval') ? 'approval'
     : asks.length ? 'question'
       : chat.status === 'sending' ? 'waiting'
         : WORKING.has(chat.status) ? 'working'
           : error ? 'failed'
             : last?.kind === 'assistant' && last.stopped ? 'stopped'
-              : 'answered'
+              : questions.length ? 'question'
+                : 'answered'
   return {
     profile: chatProfile(chat.profile),
     chatKey: chat.profile,
@@ -126,6 +190,7 @@ export function taskOf(chat: ChatState | undefined, pending = 0, whole = false):
     pending,
     activity: state === 'working' ? chat.activity : undefined,
     error: error?.kind === 'error' ? error.text : undefined,
+    questions,
   }
 }
 

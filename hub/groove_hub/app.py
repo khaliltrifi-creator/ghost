@@ -54,7 +54,7 @@ from .hermes import HUB, LINKS, account_usage, complete, link, profile_model, ru
 from .hermes import vault_worker as hermes_vault_worker
 from .vault_worker import same_site
 from . import mcp_repair
-from . import workflows as workflow_store
+from . import workflows as workflow_store, workflow_plugin
 from .config import HERMES_AGENT
 
 log = logging.getLogger("groove.hub")
@@ -701,7 +701,7 @@ GROOVE_TOOLS = {"browser", "terminal", "computer_use", "cronjob", "memory", "ses
 COMPOSIO_CONFIG = {"url": "https://connect.composio.dev/mcp", "auth": "oauth"}
 NOTES_START = "<!-- groove:notes -->"
 NOTES_END = "<!-- /groove:notes -->"
-NOTES_VERSION = 59
+NOTES_VERSION = 60
 LEGACY_NOTES = re.compile(r"^## Ghost Bot operating notes\s*$.*?(?=^## |\Z)", re.S | re.M)
 MANAGED_NOTES = re.compile(re.escape(NOTES_START) + r".*?" + re.escape(NOTES_END) + r"\n?", re.S)
 
@@ -768,12 +768,23 @@ def operating_notes(profile: str) -> str:
 # Example paths in the bots' instructions, in this computer's own style (a Mac bot copied "C:\\..." literally).
 EXAMPLE_PHOTO = r"C:\path\to\sony.jpg" if os.name == "nt" else "/Users/you/Pictures/sony.jpg"
 
+# Only the main bot has the workflow tools for now (KHA-67, Owner 9 Dec 2026: "add that to dana white").
+WORKFLOW_NOTES = """### Workflows
+- When Owner asks for a workflow, an automation or "every day / every Monday, do X", build it as a Ghost Bot workflow with the `workflow_save` tool (find it with tool_search "workflow"), not a cron job. He sees it and edits it on the Workflows page of the app.
+- A workflow is steps joined by arrows: one trigger first (by hand, or a schedule), then prompt, agent (one of his bots does a task with its tools), llm (one model answer), condition (yes or no branch), approval (waits for his OK) and output (a notification or a file).
+- New workflows start paused. After saving, tell him its name, what it does in one line, and that he can open it in Workflows and switch it On. Offer to run it once now with `workflow_run`.
+- To change one, read it with `workflow_get` and save it again with its id. Use `workflow_list` to find his workflows.
+
+"""
+
+
 def _operating_notes(profile: str) -> str:
     """How every bot works. Hub-managed: refreshed in each SOUL.md between the markers on hub start,
     so existing bots get changes too. Written for small local models: short, concrete, one rule per line."""
     folder = workspace_dir(profile)
     botctl = f'"{abilities.PYTHON}" "{abilities.BOTCTL_FILE}"'
     tag_image = f'"{abilities.PYTHON}" "{abilities.TAG_IMAGE_FILE}"'
+    workflows = WORKFLOW_NOTES if profile == "default" else ""
     return f"""{NOTES_START}
 <!-- Written by Ghost Hub (v{NOTES_VERSION}). Changes inside this block are replaced; write your own rules above it. -->
 ## Ghost Bot operating notes
@@ -820,7 +831,7 @@ Via: <Gmail, Outlook, WhatsApp...>
 - One short line before the block is enough. If you also offer choices, the choices block goes after the draft.
 - When Owner taps Send you get "Send this draft now, exactly as shown." That is his OK for exactly that draft: send it as written, then confirm in one line. If he asks for changes, send a new draft block.
 
-### Your folder
+{workflows}### Your folder
 - Your own working folder is `{folder}`. Save files there and start file searches there.
 - Don't scan the whole user folder or drive unless Owner asks for it.
 
@@ -5337,6 +5348,7 @@ async def workflows_save(request: Request) -> Response:
         saved = await asyncio.to_thread(workflow_store.save, (await request.json()).get("workflow") or {})
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+    await HUB.send({"type": "workflows.changed", "id": saved["id"]})  # a bot's save shows up on an open Workflows page
     return JSONResponse({"workflow": saved})
 
 
@@ -5928,6 +5940,8 @@ async def lifespan(_app):
     HUB.watchers.append(lambda profile, event: event.get("type") == "message.complete" and NOTIFIER.nudge(profile))
     NOTIFIER.start()
     WORKFLOWS.start()
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(workflow_plugin.install, run_hermes)
 
     HUB.request_watchers.append(APPROVALS.on_request)
     HUB.connect_watchers.append(APPROVALS.resync)

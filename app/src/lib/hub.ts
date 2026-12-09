@@ -52,6 +52,7 @@ export type HubMessage =
   | { type: 'notify-prefs' }
   | { type: 'open-bot'; profile: string }
   | { type: 'workflow.run'; run: unknown }
+  | { type: 'workflows.changed'; id: string }
   | { type: 'result'; id: number; result?: unknown; error?: RpcError }
 
 export interface RpcError {

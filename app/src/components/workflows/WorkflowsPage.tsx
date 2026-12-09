@@ -96,14 +96,17 @@ export default function WorkflowsPage() {
   const lastPush = useRef(0)
 
   useEffect(() => {
-    hub.rest<{ workflows: Workflow[]; runs: Record<string, WfRun[]>; live: WfRun[] }>('/api/workflows')
+    const load = () => hub.rest<{ workflows: Workflow[]; runs: Record<string, WfRun[]>; live: WfRun[] }>('/api/workflows')
       .then((d) => {
-        setWorkflows(d.workflows)
+        // A workflow a bot saved comes in; one Owner is editing here keeps its unsaved changes.
+        setWorkflows((mine) => d.workflows.map((w) => (timers.current.has(w.id) ? mine.find((m) => m.id === w.id) ?? w : w)))
         setRuns(d.runs)
         setLive(Object.fromEntries(d.live.map((r) => [r.workflow, r])))
       })
       .catch((e: Error) => setError(`Workflows are unavailable: ${e.message}`))
+    void load()
     return hub.on((msg: HubMessage) => {
+      if (msg.type === 'workflows.changed') { void load(); return }
       if (msg.type !== 'workflow.run') return
       const run = msg.run as WfRun
       if (run.state === 'running') setLive((l) => ({ ...l, [run.workflow]: run }))
@@ -118,6 +121,7 @@ export default function WorkflowsPage() {
     window.clearTimeout(timers.current.get(wf.id))
     timers.current.set(wf.id, window.setTimeout(() => {
       hub.rest('/api/workflows/save', { workflow: wf }).catch((e: Error) => say(`Not saved: ${e.message}`))
+        .finally(() => timers.current.delete(wf.id))
     }, SAVE_MS))
   }, [say])
 

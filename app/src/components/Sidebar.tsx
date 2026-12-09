@@ -1,7 +1,7 @@
 import { FIRST, ShowMore, useShowMore } from './ShowMore'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, Clock, LayoutGrid, Network, Plug, Plus, Search, Settings, Sparkles, Star, X } from 'lucide-react'
+import { ChevronDown, Clock, LayoutGrid, Network, Plug, Plus, Search, Sparkles, Star, X } from 'lucide-react'
 import { useGroove } from '../lib/store'
 import { hub } from '../lib/hub'
 import { UsageMeter } from './UsageMeter'
@@ -13,11 +13,8 @@ import { usePhoneBackDismiss } from '../lib/phoneBack'
 import { SwipeRow } from './SwipeRow'
 import { useBotHoldMenu } from './BotHoldMenu'
 import type { Bot } from '../types'
+import { initials } from '../lib/initials'
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || 'ME'
-}
 
 
 function lastActiveLabel(timestamp: number): string {
@@ -167,7 +164,7 @@ function Section({ name, section, bots, active, sort }: {
 
 function AppsMenu({ onClose }: { onClose: () => void }) {
   const set = useGroove((s) => s.set)
-  const go = (page: 'skills' | 'connectors' | 'settings') => {
+  const go = (page: 'skills' | 'connectors') => {
     set({ page })
     onClose()
   }
@@ -178,9 +175,6 @@ function AppsMenu({ onClose }: { onClose: () => void }) {
       </button>
       <button className="menu-item" onClick={() => go('connectors')}>
         <Plug size={15} /> Connectors &amp; Plugins
-      </button>
-      <button className="menu-item" onClick={() => go('settings')}>
-        <Settings size={15} /> Settings
       </button>
     </motion.div>
   )
@@ -345,12 +339,8 @@ export function Sidebar() {
 
       {!phone && <div className="sidebar-usage"><UsageMeter /></div>}
       <div className="sidebar-foot">
-        <button className="me" onClick={() => set({ page: 'settings' })} aria-label="Settings">
-          <span className="me-badge">{initials(userName || 'Me')}</span>
-          <span className="me-name">{userName || 'You'}</span>
-        </button>
         <div className="apps-wrap">
-          <button className="icon-btn" onClick={() => setApps(!apps)} aria-label="Skills, connectors, settings" aria-expanded={apps}>
+          <button className="icon-btn" onClick={() => setApps(!apps)} aria-label="Skills and connectors" aria-expanded={apps}>
             <LayoutGrid size={17} strokeWidth={2.1} />
           </button>
           <AnimatePresence>{apps && <AppsMenu onClose={() => setApps(false)} />}</AnimatePresence>

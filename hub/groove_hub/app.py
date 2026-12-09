@@ -47,7 +47,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from . import HUB_VERSION, abilities, addons, cards, catalog, code_updates, desktop, knowledge_index, login_keeper, login_sync, local_models, mac_notify, memory_keeper, notify, phone_updates, previews, router, runaway, songs, souls, spend, store, stt, takeover, usage, vault
 from . import guard as action_guard
 from . import agent_bridge, approvals, history_pages
-from .threads import SESSION_PREFIX, Threads
+from .threads import SESSION_PREFIX, SHORT_TITLE_SYSTEM, Threads, clean_title, short_title
 from .avatar_color import avatar_color
 from .config import (tls_context, AVATAR_DIR, DIST, HERMES_EXE, HERMES_HOME, LLAMACPP_ENABLED, LLAMACPP_URL, OLLAMA_URL, STATE, STATE_DIR, UPLOAD_DIR,
                      load_seed, profile_home)
@@ -3012,7 +3012,35 @@ async def threads_new(request: Request) -> Response:
         return JSONResponse({"error": "Hermes did not open a session"}, status_code=502)
     row = THREADS.add(profile, session_id, title)
     await HUB.send({"type": "threads"})
+    _name_later(profile, row, title)
     return JSONResponse({"ok": True, "thread": row})
+
+
+async def _name_thread(profile: str, thread_id: str, request_text: str) -> None:
+    """KHA-75: Hermes' small title model gives a thread a short name from its first message. A name Owner set in the
+    meantime is kept."""
+    placeholder = clean_title(request_text)
+    try:
+        raw = await asyncio.to_thread(complete, profile, SHORT_TITLE_SYSTEM, request_text[:2000], 60, 40, "title_generation")
+    except Exception as error:  # noqa: BLE001 - the first line stays the name
+        log.info("thread %s: no short name (%s)", thread_id, error)
+        return
+    title = short_title(raw)
+    row = THREADS.find(profile, thread_id)
+    if not title or row is None or row.get("title") != placeholder:
+        return
+    THREADS.update(profile, thread_id, title=title)
+    await HUB.send({"type": "threads"})
+
+
+_NAMING: set[asyncio.Task] = set()  # keeps the naming tasks alive until they finish
+
+
+def _name_later(profile: str, row: dict | None, request_text: str) -> None:
+    if row and request_text.strip() and clean_title(request_text) != "New task":
+        task = asyncio.get_running_loop().create_task(_name_thread(profile, row["id"], request_text))
+        _NAMING.add(task)
+        task.add_done_callback(_NAMING.discard)
 
 
 async def threads_delete(request: Request) -> Response:
@@ -3039,6 +3067,8 @@ async def threads_update(request: Request) -> Response:
     if row is None:
         return JSONResponse({"error": "no such thread"}, status_code=404)
     await HUB.send({"type": "threads"})
+    if body.get("auto") and "title" in fields:  # the first message of a "New task" thread: the bot names it
+        _name_later(str(body.get("profile") or ""), row, str(fields["title"]))
     return JSONResponse({"ok": True, "thread": row})
 
 

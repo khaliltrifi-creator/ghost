@@ -12,7 +12,7 @@ def main() -> None:
 
     args = json.load(sys.stdin)
     reply = call_llm(
-        task=None,
+        task=args.get("task"),  # "title_generation": Hermes' small model for titles (KHA-75)
         messages=[{"role": "system", "content": args["system"]}, {"role": "user", "content": args["user"]}],
         max_tokens=args["max_tokens"],
         timeout=args["timeout"],

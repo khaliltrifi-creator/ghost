@@ -29,6 +29,24 @@ def clean_title(text: str) -> str:
     return (line[: TITLE_MAX - 1].rstrip() + "…") if len(line) > TITLE_MAX else line or "New task"
 
 
+# KHA-75 (Owner, 9 Dec 2026): "make the bot name those threads or tasks a bit shorter", "just the small model could
+# do it". Hermes' title model (auxiliary task title_generation) writes the name from the first message; until it answers (or if it can't) the name is the request's first line.
+SHORT_TITLE_SYSTEM = ("You name a task in a to-do list. Reply with only the name: 2 to 6 words, sentence case, no quotes, "
+                      "no period, no emoji, in the language of the request. Name what is being done, like "
+                      "\"Favorite MMA fighters\" or \"One-day Riga plan\".")
+SHORT_TITLE_MAX = 60
+
+
+def short_title(raw: str) -> str:
+    """The model's answer as a thread name, or "" when it gave nothing usable."""
+    line = next((l.strip() for l in str(raw or "").splitlines() if l.strip()), "")
+    line = line.removeprefix("Title:").removeprefix("Name:").strip().strip("\"'“”‘’*`#").strip().rstrip(".!")
+    line = " ".join(line.split())
+    if not line or len(line.split()) > 8 or len(line) > SHORT_TITLE_MAX:
+        return ""
+    return line[0].upper() + line[1:]
+
+
 def _read(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))

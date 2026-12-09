@@ -43,3 +43,11 @@ def test_the_plugin_goes_to_every_bot(tmp_path):
     assert thread_plugin.copy_into(tmp_path) is True
     assert (tmp_path / "plugins" / "ghost-threads" / "plugin.yaml").is_file()
     assert thread_plugin.copy_into(tmp_path) is False
+
+
+def test_short_title_keeps_only_a_usable_name():
+    from groove_hub.threads import short_title
+    assert short_title('"Favorite MMA fighters."') == "Favorite MMA fighters"
+    assert short_title("Title: one-day riga plan\nextra") == "One-day riga plan"
+    assert short_title("") == ""
+    assert short_title("word " * 12) == ""

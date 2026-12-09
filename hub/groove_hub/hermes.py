@@ -239,13 +239,13 @@ def run_hermes(*args: str, timeout: float = 90) -> tuple[int, str]:
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
-def complete(profile: str, system: str, user: str, timeout: float = 120, max_tokens: int = 4000) -> str:
+def complete(profile: str, system: str, user: str, timeout: float = 120, max_tokens: int = 4000, task: str | None = None) -> str:
     """Use Hermes' tool-free inference in a child process. Its dependency bootstrap can exit or relaunch."""
     proc = subprocess.run(
         [sys.executable, "-m", "groove_hub.aux_worker"], cwd=ROOT / "hub",
         env={**os.environ, "GROOVE_AUX_AGENT": str(HERMES_AGENT), "HERMES_HOME": str(profile_home(profile)),
              "HERMES_DISABLE_LAZY_INSTALLS": "1", "PYTHONIOENCODING": "utf-8"},
-        input=json.dumps({"system": system, "user": user, "timeout": timeout, "max_tokens": max_tokens}),
+        input=json.dumps({"system": system, "user": user, "timeout": timeout, "max_tokens": max_tokens, "task": task}),
         capture_output=True, encoding="utf-8", errors="replace", timeout=timeout + 20,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )

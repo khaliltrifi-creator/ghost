@@ -3001,6 +3001,13 @@ button.tile {
   gap: 5px;
   font-weight: 600;
 }
+.relay-thread .relay-and {
+  color: var(--text-3);
+}
+/* "Connor, Charles and Ghost": the comma sits right after the name before it. */
+.relay-thread .relay-and.comma {
+  margin-left: -11px;
+}
 .relay-thread .chev {
   color: var(--text-3);
 }

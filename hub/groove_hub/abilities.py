@@ -658,6 +658,27 @@ ANSWER_NOTE = ("[Groove answers: Start your final reply with one bold line that 
                "user has to act. Don't narrate your steps in the reply: the app already shows them.]")
 
 
+def team_note(profile: str, text: str, bots: list[dict]) -> str:
+    """KHA-75: a thread has no Hermes roster in its prompt, so a bot guessed "connor" and the first hand-off failed.
+    When the request names a teammate, give the exact message_agent target for each one named."""
+    lowered = text.lower()
+    named = []
+    for b in bots:
+        slug, name = str(b.get("profile") or ""), str(b.get("name") or "")
+        if not slug or slug == profile:
+            continue
+        words = {w for w in (name.lower(), name.lower().split(" ")[0], slug.lower(), slug.lower().split("-")[0]) if len(w) > 2}
+        if any(re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", lowered) for w in words):
+            named.append(f"{name or slug} = {HANDLES.get(slug, slug)}")
+    if not named:
+        return ""
+    return ("[Groove team: message_agent targets for the teammates named here: " + "; ".join(named) +
+            ". Several at once: one call with the targets comma-separated.]")
+
+
+HANDLES = {"default": "hermes"}
+
+
 MEMORY_REQUEST = re.compile(r"^(?:please\s+)?(?:remember\b|save\b[^\n]{0,40}\bmemory\b)", re.I)
 
 

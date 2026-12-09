@@ -8,6 +8,7 @@ import { HOME_SINCE, loadChat, loadOlderHistory, useGroove, type LiveWorkflowRun
 import { profileOf, threadKey, useThreads } from '../lib/threads'
 import { placeThreads } from '../lib/threadRows'
 import { newThreadWith, ThreadBar, ThreadCard } from './ThreadParts'
+import { foldHandOffs } from '../lib/handOffs'
 import { openContextMenu, wantsSystemMenu } from '../lib/contextMenu'
 import { homeBot, homeGreeting, visitRows } from '../lib/home'
 import { DRAFT_SEND, foldRelays, workflowLiveItems, groupSteps, isSilent, messageKey, plain, splitBubbles, splitChoices, splitDraft, type Draft } from '../lib/chat'
@@ -522,7 +523,7 @@ export function StatusLine({ text, todos }: { text: string; todos?: { text: stri
 
 /** Consecutive tool calls collapse into a steps row (lib/chat groupSteps). */
 export function groupItems(items: Item[]): (Item | { kind: 'tools'; id: string; tools: ToolItem[] })[] {
-  return groupSteps(markDeniedSteps(items))
+  return groupSteps(foldHandOffs(markDeniedSteps(items)))
 }
 
 const scrolling = new WeakMap<HTMLElement, () => void>()

@@ -1,0 +1,5 @@
+name: ghost-threads
+version: 0.1.0
+description: "Lets a bot message its teammates from a Ghost Bot thread, not only from its Bot Chat."
+author: Ghost Bot
+provides_tools: []

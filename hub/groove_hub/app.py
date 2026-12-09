@@ -55,7 +55,7 @@ from .hermes import HUB, LINKS, account_usage, complete, link, profile_model, ru
 from .hermes import vault_worker as hermes_vault_worker
 from .vault_worker import same_site
 from . import mcp_repair
-from . import workflows as workflow_store, workflow_plugin
+from . import workflows as workflow_store, workflow_plugin, thread_plugin
 from .config import HERMES_AGENT
 
 log = logging.getLogger("groove.hub")
@@ -2402,6 +2402,8 @@ async def _turn_notes(profile: str, text: str, force_plan: bool, team_rows: list
     browser = await asyncio.to_thread(abilities.browser_state, profile) if abilities.WEB.search(text) else {}
     notes, _files = abilities.turn_notes(profile, text, team, skills, connectors,
                                          "own" if browser.get("ours") else "", force_plan)
+    if team_line := abilities.team_note(profile, text, team_rows):
+        notes.append(team_line)
     # Recall (24 Nov 2026): the saved lines that match this message go with it, so a bot answers from memory instead
     # of saying it doesn't know. Plain word matching on the pages, so it only ever hands back what is saved.
     # (Measured 04 Dec 2026: the scan is ~4 ms and returns only the few matching lines — e.g. the bulb IPs/presets a
@@ -6036,6 +6038,8 @@ async def lifespan(_app):
     WORKFLOWS.start()
     with contextlib.suppress(Exception):
         await asyncio.to_thread(workflow_plugin.install, run_hermes)
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(thread_plugin.install, run_hermes)
 
     HUB.request_watchers.append(APPROVALS.on_request)
     HUB.connect_watchers.append(APPROVALS.resync)

@@ -163,6 +163,11 @@ function relaySender(row: any): string | null {
 const RELAY_IN = /^Message from\s+(?:\S+\s+)?([^\n(]+?)\s*\(@([\w.-]+)\):\s*/s
 
 const handle = (h: string) => (h === 'hermes' ? 'default' : h)
+/** The bots one message_agent call went to: Hermes takes up to 8 comma-separated targets in one call. */
+export const targetsOf = (raw: unknown): string[] =>
+  [...new Set(String(raw ?? '').split(',').map((t) => handle(t.trim().replace(/^@/, ''))).filter(Boolean))]
+type FanEntry = { to?: string; delivery_id?: string; process_id?: string; error?: string; status?: string }
+const fanOut = (data: any): FanEntry[] => (Array.isArray(data?.fan_out) ? data.fan_out : [])
 const privateRelay = (text: string) =>
   /\b(?:don't|don’t|do not|never)\s+(?:message|notify|tell|contact|reply to)\s+(?:Owner|the user)\b/i.test(text)
 
@@ -171,9 +176,14 @@ function rememberDelivery(deliveries: ChatState['deliveries'], call: ToolItem | 
   const deliveryId = typeof parsed?.delivery_id === 'string' ? parsed.delivery_id : ''
   const processId = typeof parsed?.process_id === 'string' ? parsed.process_id : ''
   const args = call?.kind === 'tool' ? call.args : undefined
-  const target = handle(String(parsed?.to || args?.target || '').replace(/^@/, ''))
+  const secret = privateRelay(String(args?.message ?? ''))
+  for (const entry of fanOut(parsed)) {
+    const to = targetsOf(entry.to)[0]
+    if (to && typeof entry.delivery_id === 'string' && !entry.error) deliveries[`id:${entry.delivery_id}`] = { id: entry.delivery_id, target: to, private: secret }
+  }
+  const target = targetsOf(parsed?.to || args?.target)[0]
   if (!target || (!deliveryId && !processId)) return
-  const delivery = { id: deliveryId || processId, target, private: privateRelay(String(args?.message ?? '')) }
+  const delivery = { id: deliveryId || processId, target, private: secret }
   if (deliveryId) deliveries[`id:${deliveryId}`] = delivery
   if (processId) deliveries[`proc:${processId}`] = delivery
 }
@@ -488,8 +498,7 @@ function pushToolStart(items: Item[], tools: Map<string, ToolItem | ComputerItem
     return tool
   }
   if (name === 'message_agent') {
-    const target = handle(String(args?.target ?? '').replace(/^@/, ''))
-    const meta: MetaItem = { id: uid('m'), kind: 'meta', variant: 'messaged', bots: target ? [target] : [], text: typeof args?.message === 'string' ? args.message : undefined, ts }
+    const meta: MetaItem = { id: uid('m'), kind: 'meta', variant: 'messaged', bots: targetsOf(args?.target), text: typeof args?.message === 'string' ? args.message : undefined, ts }
     items.push(meta, tool)
     tools.set(callId, tool)
     return tool
@@ -519,8 +528,9 @@ function finishTool(items: Item[], tool: ToolItem | ComputerItem, result: unknow
   }
   if (tool.name === 'message_agent') {
     const data = parseJson(resultText)
+    if (fanOut(data).length) return finishFanOut(items, tool, fanOut(data), isError)
     const id = typeof data?.delivery_id === 'string' ? data.delivery_id : tool.callId
-    const target = handle(String(data?.to || tool.args?.target || '').replace(/^@/, ''))
+    const target = targetsOf(data?.to || tool.args?.target)[0]
     const reply = typeof data?.reply === 'string' ? data.reply.trim() : ''
     if (!target) return
     const delivery = { id, target, private: privateRelay(String(tool.args?.message ?? '')) }
@@ -535,14 +545,36 @@ function finishTool(items: Item[], tool: ToolItem | ComputerItem, result: unknow
   }
 }
 
+/** One message_agent call to several bots: a bot whose delivery failed leaves the "Messaged" line and gets the
+ *  failure line of its own; the others wait for the one combined answer. */
+function finishFanOut(items: Item[], tool: ToolItem | ComputerItem, entries: FanEntry[], isError: boolean) {
+  const at = items.indexOf(tool) - 1
+  const meta = items[at]?.kind === 'meta' && (items[at] as MetaItem).variant === 'messaged' ? items[at] as MetaItem : undefined
+  const secret = privateRelay(String(tool.kind === 'tool' ? tool.args?.message ?? '' : ''))
+  const failed = entries.filter((e) => isError || e.error || e.status === 'failed')
+    .map((e) => ({ to: targetsOf(e.to)[0], id: e.delivery_id })).filter((e) => e.to)
+  if (!failed.length) return
+  if (meta) {
+    const bots = (meta.bots ?? []).filter((b) => !failed.some((f) => f.to === b))
+    if (bots.length) items[at] = { ...meta, bots }
+    else items.splice(at, 1)
+  }
+  for (const f of failed) addRelayFailure(items, { id: String(f.id ?? `${tool.callId}:${f.to}`), target: f.to, private: secret }, tool.ts)
+}
+
+/** "Connor", "Connor and Charles", "Connor, Charles and Ghost". */
+export function joinNames(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+}
+
 /** A short present-tense line for what a tool call is doing, for the live status. */
 const SUMMARIZING = 'Summarizing the older chat first (can take a few minutes)'
 
 export function activityFor(name: string, args: any, botName?: (profile: string) => string): string {
   const n = name.toLowerCase()
   if (n === 'message_agent') {
-    const target = handle(String(args?.target ?? '').replace(/^@/, ''))
-    return target ? `Messaging ${botName?.(target) ?? target}` : 'Messaging a teammate'
+    const names = targetsOf(args?.target).map((t) => botName?.(t) ?? t)
+    return names.length ? `Messaging ${joinNames(names)}` : 'Messaging a teammate'
   }
   // Say which page or search, so a long browsing run reads as steps, not one line repeated.
   const query = typeof args?.query === 'string' ? args.query.trim() : ''

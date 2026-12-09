@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronRight, Clock, Globe, Monitor, Wrench, Check, X, Sparkles, Search, SquareTerminal, FilePen, FileText, Brain, Image as ImageIcon, MessageCircleQuestion, Users, ListChecks, Mail, Calendar, BookOpen, type LucideIcon } from 'lucide-react'
 import { hub } from '../lib/hub'
@@ -133,8 +133,11 @@ export function MetaLine({ item }: { item: MetaItem }) {
     <div className="meta-line relay">
       <button className="relay-thread" onClick={() => openRelay(other)} disabled={!other}>
         <span>{verb}</span>
-        {(item.bots ?? []).map((b) => (
-          <RelayName key={b} profile={b} />
+        {(item.bots ?? []).map((b, i, all) => (
+          <Fragment key={b}>
+            {i > 0 && <span className={i === all.length - 1 ? 'relay-and' : 'relay-and comma'}>{i === all.length - 1 ? 'and' : ','}</span>}
+            <RelayName profile={b} />
+          </Fragment>
         ))}
         <ChevronRight size={13} className="chev" />
       </button>

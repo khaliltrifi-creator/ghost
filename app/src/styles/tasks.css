@@ -162,19 +162,23 @@
 .thread-card .task-icon { color: inherit; }
 
 .thread-bar { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center;
-  gap: 4px; width: min(640px, calc(100% - 28px)); height: 38px; padding: 0 5px; border-radius: 19px; border: 1px solid var(--line-strong);
+  gap: 2px; width: min(640px, calc(100% - 28px)); height: 40px; padding: 0 6px 0 4px; border-radius: 12px; border: 1px solid var(--line-strong);
   background: var(--surface); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
-.thread-bar-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; border-radius: 14px;
-  color: var(--text-2); font-size: 12.5px; flex: none; }
+.thread-bar-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px;
+  color: var(--text-2); flex: none; }
 .thread-bar-btn:hover { background: var(--row-hover); color: var(--text); }
-.thread-bar-btn.icon { width: 28px; padding: 0; justify-content: center; }
-.thread-bar-btn.back span { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thread-bar-title { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text);
-  font-size: 13px; font-weight: 600; }
+.thread-bar-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.thread-bar-bot { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 40%; height: 28px; padding: 0 8px 0 4px;
+  border-radius: 8px; color: var(--text-2); }
+.thread-bar-bot:hover { background: var(--row-hover); color: var(--text); }
+.thread-bar-bot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-bar-sep { color: var(--text-3); flex: none; }
+.thread-bar-title { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600;
+  cursor: default; }
 .thread-bar-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thread-bar .task-icon { color: inherit; flex: none; }
-.thread-bar-input { flex: 1; min-width: 0; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid var(--line-strong);
-  background: var(--bg); color: var(--text); font-size: 13px; text-align: center; }
+.thread-bar .task-icon { color: var(--text-3); flex: none; }
+.thread-bar-input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-strong);
+  background: var(--bg); color: var(--text); font-size: 13px; }
 .chat:has(.thread-bar) .transcript-inner { padding-top: 110px; }
 @media (max-width: 720px) {
   .thread-bar { top: 64px; }

@@ -162,8 +162,13 @@ export function taskOf(chat: ChatState | undefined, pending = 0, whole = false):
   const turn = start >= 0 ? items.slice(start) : items
   const answers = turn.filter((i) => i.kind === 'assistant' && !i.interim)
   const last = answers.at(-1)
-  // A thread can hold several requests: only an error after the last one fails the task.
-  const error = [...items.slice(Math.max(requestIndex(items), 0))].reverse().find((i) => i.kind === 'error')
+  // A thread can hold several requests: only an error after the last one fails the task, and only when no answer
+  // came after it (a hand-off to a misspelt teammate that the bot then sent again is not a failed task, KHA-75).
+  const since = items.slice(Math.max(requestIndex(items), 0))
+  const lastAt = (ok: (i: Item) => boolean) => { for (let n = since.length - 1; n >= 0; n--) if (ok(since[n])) return n; return -1 }
+  const errorAt = lastAt((i) => i.kind === 'error')
+  const answeredAt = lastAt((i) => i.kind === 'assistant' && !i.interim && !i.stopped)
+  const error = errorAt > answeredAt ? since[errorAt] : undefined
   const settled = !pending && !asks.length && chat.status !== 'sending' && !WORKING.has(chat.status) && !error
     && !(last?.kind === 'assistant' && last.stopped)
   // Questions count only in the answer that ends the chat: once Owner writes again, they are answered.

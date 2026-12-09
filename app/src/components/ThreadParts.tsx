@@ -14,6 +14,7 @@ import { plain } from '../lib/chat'
 import { threadKey, useThreads, type Thread } from '../lib/threads'
 import { taskStatusText, threadTaskOf } from '../lib/tasks'
 import { TaskIcon } from './TaskIcon'
+import { Avatar } from './Avatar'
 import type { Bot } from '../types'
 
 /** Opens a thread in the bot's chat, or goes back to the bot's own chat (key = the profile). */
@@ -92,8 +93,9 @@ function threadActions(bot: Bot, thread: Thread, isOpen: boolean, rename?: () =>
   ]
 }
 
-/** The bar over an open thread: back to the bot's chat, the thread's state and title (double-click to rename), its
- *  actions and Close. Esc closes the thread. */
+/** The bar over an open thread (KHA-75): back, then "bot / title" as one left-aligned breadcrumb (the bot's name
+ *  and the back arrow both return to its chat; double-click the title to rename), then the thread's actions. Esc
+ *  closes the thread. */
 export function ThreadBar({ bot, thread }: { bot: Bot; thread: Thread }) {
   const { task } = useThreadTask(bot.profile, thread)
   const update = useThreads((s) => s.update)
@@ -113,21 +115,26 @@ export function ThreadBar({ bot, thread }: { bot: Bot; thread: Thread }) {
     <div className="thread-bar glass no-drag" role="toolbar" aria-label={`Thread: ${thread.title}`}
       onContextMenu={(e) => { if (!phone && !editing) openContextMenu(e, actions()) }}
       onKeyDown={(e) => { if (e.key === 'Escape' && !editing) close() }}>
-      <button className="thread-bar-btn back" onClick={close} title={`Back to ${bot.name}'s chat`}>
-        <ChevronLeft size={15} /> <span>{bot.name}</span>
+      <button className="thread-bar-btn icon" onClick={close} aria-label={`Back to ${bot.name}'s chat`} title={`Back to ${bot.name}'s chat`}>
+        <ChevronLeft size={17} />
       </button>
-      {editing ? (
-        <input className="thread-bar-input" value={name} autoFocus aria-label="Thread name" onChange={(e) => setName(e.target.value)}
-          onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) } }} />
-      ) : (
-        <span className="thread-bar-title" title={`${thread.title} (double-click to rename)`} onDoubleClick={rename}>
-          <TaskIcon state={task.state} size={13} /> <span>{thread.title}</span>
-        </span>
-      )}
+      <div className="thread-bar-crumbs">
+        <button className="thread-bar-bot" onClick={close} title={`Back to ${bot.name}'s chat`}>
+          <Avatar bot={bot} size={18} rest /> <span>{bot.name}</span>
+        </button>
+        <span className="thread-bar-sep" aria-hidden>/</span>
+        {editing ? (
+          <input className="thread-bar-input" value={name} autoFocus aria-label="Thread name" onChange={(e) => setName(e.target.value)}
+            onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) } }} />
+        ) : (
+          <span className="thread-bar-title" title={`${thread.title} (double-click to rename)`} onDoubleClick={rename}>
+            <TaskIcon state={task.state} size={13} /> <span>{thread.title}</span>
+          </span>
+        )}
+      </div>
       <button className="thread-bar-btn icon" onClick={(e) => openMenuUnder(e.currentTarget, actions())} aria-label="Thread actions">
         <MoreHorizontal size={16} />
       </button>
-      <button className="thread-bar-btn icon" onClick={close} aria-label="Close thread" title="Close thread (Esc)"><X size={16} /></button>
     </div>
   )
 }

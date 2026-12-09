@@ -94,6 +94,7 @@ class GatewayLink:
         self.ready = asyncio.Event()
         self.attached: set[str] = set()
         self.moved: dict[str, str] = {}  # stored session id -> the id Hermes gave it on resume
+        self.stored_of: dict[str, str] = {}  # the id Hermes gave a session on resume or create -> its stored id
         self.task = asyncio.create_task(self._run(), name=f"link:{profile}")
 
     def status(self) -> dict:
@@ -161,7 +162,7 @@ class GatewayLink:
         params = dict(params or {})
         if self.state == "gone":
             raise RuntimeError(f"{self.profile} no longer exists")
-        sid = params.get("session_id")
+        sid = asked = params.get("session_id")
         if sid and sid in self.moved:
             params["session_id"] = sid = self.moved[sid]
         await asyncio.wait_for(self.ready.wait(), timeout=25)
@@ -195,9 +196,16 @@ class GatewayLink:
                 self.attached.add(fresh)
                 if sid and fresh != sid:
                     self.moved[sid] = fresh
+                stored = result.get("stored_session_id") or asked
+                if stored:
+                    self.stored_of[fresh] = self.stored_of.get(stored, stored)
         if method in ("session.resume", "session.history") and isinstance(result, dict) and isinstance(result.get("messages"), list):
             result = {**result, "messages": visible_messages(result["messages"])}
         return result
+
+    def stored_id(self, session_id: str) -> str:
+        """The stored id of a session, from the id an event carries (Hermes gives a session a new id on resume)."""
+        return self.stored_of.get(session_id, session_id)
 
     def _gone(self) -> bool:
         return self.profile != "default" and not profile_home(self.profile).is_dir()

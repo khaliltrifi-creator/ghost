@@ -614,7 +614,9 @@ async function fetchSession(key: string, profile: string, threadSession: string 
     const snap = await resumeTail((m, p, t) => hub.call(profile, m, p, t), stored!, existing?.loaded ? existing.rawRows : undefined)
     const history = itemsFromHistory(snap?.messages ?? [])
     const first = history.find((item) => item.ts !== undefined)?.ts
-    const steps = first === undefined || !own ? [] : await hub.rest<{ interim?: { ts: number; text: string }[] }>(`/api/interim?profile=${encodeURIComponent(profile)}&since=${first - 5}`)
+    // A thread asks for its own step lines; the bot's chat gets every one but its threads' (hub interim_view).
+    const only = own ? '' : `&session=${encodeURIComponent(stored!)}`
+    const steps = first === undefined ? [] : await hub.rest<{ interim?: { ts: number; text: string }[] }>(`/api/interim?profile=${encodeURIComponent(profile)}&since=${first - 5}${only}`)
       .then((d) => d.interim ?? []).catch(() => [])
     const items = mergeInterim(history, steps)
     const latest = latestReply(history)

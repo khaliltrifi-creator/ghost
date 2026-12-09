@@ -5,6 +5,7 @@ Replies need no table: a reply travels inside the message text as a `[Reply to â
 """
 from __future__ import annotations
 
+import contextlib
 import sqlite3
 import threading
 import time
@@ -67,6 +68,8 @@ def db() -> sqlite3.Connection:
         _conn = sqlite3.connect(DB_FILE, check_same_thread=False)
         _conn.row_factory = sqlite3.Row
         _conn.executescript(SCHEMA)
+        with contextlib.suppress(sqlite3.OperationalError):  # stores made before step lines knew their session
+            _conn.execute("ALTER TABLE interim ADD COLUMN session TEXT NOT NULL DEFAULT ''")
         _conn.commit()
     return _conn
 
@@ -178,19 +181,22 @@ def upload(uid: str) -> dict | None:
 # A bot's "what I'm doing" messages between tool calls ("Got them. I'll make the visa into a PDF..."). Hermes shows
 # them live but doesn't keep them in the transcript, so they vanished once the answer came. The hub keeps them and
 # the apps put them back in place by time (app/src/lib/chat.ts mergeInterim).
-def add_interim(profile: str, text: str, ts: float | None = None) -> None:
+def add_interim(profile: str, text: str, ts: float | None = None, session: str = "") -> None:
     text = text.strip()
     if not text:
         return
     with _lock:
         c = db()
-        c.execute("INSERT INTO interim (profile, ts, text) VALUES (?, ?, ?)", (profile, ts or time.time(), text[:8000]))
+        c.execute("INSERT INTO interim (profile, ts, text, session) VALUES (?, ?, ?, ?)",
+                  (profile, ts or time.time(), text[:8000], session or ""))
         c.execute("DELETE FROM interim WHERE profile=? AND ts < ?", (profile, time.time() - 120 * 86400))
         c.commit()
 
 
-def interim(profile: str, since: float = 0) -> list[dict]:
+def interim(profile: str, since: float = 0, session: str | None = None, skip: frozenset[str] = frozenset()) -> list[dict]:
+    """Step lines of one session, or (session None) of every session but those in `skip` (the bot's threads)."""
     with _lock:
-        rows = db().execute("SELECT ts, text FROM interim WHERE profile=? AND ts>=? ORDER BY ts LIMIT 2000",
+        rows = db().execute("SELECT ts, text, session FROM interim WHERE profile=? AND ts>=? ORDER BY ts LIMIT 2000",
                             (profile, since)).fetchall()
-    return [{"ts": r["ts"], "text": r["text"]} for r in rows]
+    keep = (lambda s: s == session) if session is not None else (lambda s: s not in skip)
+    return [{"ts": r["ts"], "text": r["text"]} for r in rows if keep(r["session"])]

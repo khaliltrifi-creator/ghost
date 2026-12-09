@@ -201,7 +201,8 @@ def _watch_interim(profile: str, event: dict) -> None:
     text = (event.get("payload") or {}).get("text")
     if isinstance(text, str) and text.strip():
         with contextlib.suppress(Exception):
-            store.add_interim(profile, text)
+            session = str(event.get("session_id") or "")
+            store.add_interim(profile, text, session=link(profile).stored_id(session) if session else "")
 
 
 # The page each bot was last on, from its own browser tool calls: a take-over opens there instead of whatever tab
@@ -2656,7 +2657,10 @@ async def interim_view(request: Request) -> Response:
         since = float(request.query_params.get("since") or 0)
     except ValueError:
         since = 0
-    return JSONResponse({"interim": await asyncio.to_thread(store.interim, profile, since)})
+    session = request.query_params.get("session")
+    # The bot's own chat leaves out its threads' step lines: each thread shows its own (lib/threads.ts).
+    skip = frozenset(t["sessionId"] for t in THREADS.of(profile))
+    return JSONResponse({"interim": await asyncio.to_thread(store.interim, profile, since, session, skip)})
 
 
 @guard

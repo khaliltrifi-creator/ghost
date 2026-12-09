@@ -102,7 +102,8 @@ export function LinkCard({ href, children }: { href: string; children: ReactNode
 }
 
 /** "Messaged @Ghost", "Message from @Ghost", routine and notice lines between bubbles. */
-export function MetaLine({ item }: { item: MetaItem }) {
+/** `from`: the bot whose work this line is in, when it isn't the open chat's bot (the Tasks panel, KHA-76). */
+export function MetaLine({ item, from }: { item: MetaItem; from?: string }) {
   if (item.variant === 'time') return <div className="meta-time">{item.text}</div>
   if (item.variant === 'notice') return <div className="meta-line muted">{item.text}</div>
   if (item.variant === 'routine')
@@ -118,7 +119,7 @@ export function MetaLine({ item }: { item: MetaItem }) {
     const count = Math.max(1, item.count ?? 1)
     return (
       <div className="meta-line relay">
-        <button className="relay-thread" onClick={() => openRelay(other)}>
+        <button className="relay-thread" onClick={() => openRelay(other, from)}>
           <span>{count} {count === 1 ? 'message' : 'messages'} with</span>
           <RelayBot profile={other} />
           <ChevronRight size={13} className="chev" />
@@ -131,7 +132,7 @@ export function MetaLine({ item }: { item: MetaItem }) {
   // The line itself opens the conversation between the two bots.
   return (
     <div className="meta-line relay">
-      <button className="relay-thread" onClick={() => openRelay(other)} disabled={!other}>
+      <button className="relay-thread" onClick={() => openRelay(other, from)} disabled={!other}>
         <span>{verb}</span>
         {(item.bots ?? []).map((b, i, all) => (
           <Fragment key={b}>
@@ -145,9 +146,15 @@ export function MetaLine({ item }: { item: MetaItem }) {
   )
 }
 
-/** Open (or close) the conversation between the open chat's bot and `profile`. */
-function openRelay(profile: string) {
-  const { active, relay, set } = useGroove.getState()
+/** Open (or close) the conversation between the open chat's bot and `profile`. From the Tasks panel (`from`), the
+ *  asking bot's chat opens with that conversation in it. */
+function openRelay(profile: string, from?: string) {
+  const { active, page, relay, set, openBot } = useGroove.getState()
+  if (from && from !== profile && (page !== 'chat' || active !== from)) {
+    void openBot(from)
+    useGroove.getState().set({ relay: { a: from, b: profile } })
+    return
+  }
   if (profile && active !== profile) set({ relay: relay?.a === active && relay.b === profile ? undefined : { a: active, b: profile } })
 }
 

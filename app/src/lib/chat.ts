@@ -196,6 +196,17 @@ function addRelayCompletion(items: Item[], deliveries: ChatState['deliveries'], 
     if (!line.trimStart().startsWith('{')) continue
     const parsed = parseJson(line.trim())
     if (!parsed) continue
+    // One message_agent call to several bots ends with every bot's reply in one report (KHA-76).
+    if (Array.isArray(parsed.replies)) {
+      for (const r of parsed.replies) {
+        const delivery = typeof r?.delivery_id === 'string' ? deliveries[`id:${r.delivery_id}`] : undefined
+        if (!delivery) continue
+        const reply = typeof r.reply === 'string' ? r.reply.trim() : ''
+        if (reply && !isSilent(reply)) addRelayAnswer(items, delivery, reply, ts, live)
+        else if (r.error || ['failed', 'cancelled', 'settled'].includes(r.status)) addRelayFailure(items, delivery, ts)
+      }
+      return true
+    }
     const delivery = typeof parsed.delivery_id === 'string'
       ? deliveries[`id:${parsed.delivery_id}`]
       : deliveries[`proc:${processId}`]
@@ -538,7 +549,9 @@ function finishTool(items: Item[], tool: ToolItem | ComputerItem, result: unknow
       const i = items.indexOf(tool)
       const preceding = items[i - 1]
       if (preceding?.kind === 'meta' && preceding.variant === 'messaged') items.splice(i - 1, 1)
-      addRelayFailure(items, delivery, tool.ts)
+      // A name that isn't a teammate ("connor"): Hermes hands the bot the roster and it sends again, so nothing
+      // failed for Owner (KHA-76). The failed step stays in the steps list.
+      if (data?.reason !== 'unknown') addRelayFailure(items, delivery, tool.ts)
     } else if (reply && !isSilent(reply)) {
       addRelayAnswer(items, delivery, reply, tool.ts)
     }
@@ -1137,7 +1150,8 @@ export function relayTurn(items: Item[], start: number): { end: number; reply?: 
 function afterAnswer(items: Item[], at: number): 'wrote' | 'ended' | 'open' {
   for (let j = at + 1; j < items.length; j++) {
     const it = items[j]!
-    if (it.kind === 'user' || it.kind === 'incoming') return 'ended'
+    // Another teammate's answer to the same hand-off doesn't end it: the bot answers once all are in (KHA-76).
+    if (it.kind === 'user' || (it.kind === 'incoming' && it.relay !== 'answer')) return 'ended'
     if (it.kind === 'assistant' && it.text.trim() && !isSilent(it.text)) return 'wrote'
   }
   return 'open'
@@ -1147,9 +1161,14 @@ function afterAnswer(items: Item[], at: number): 'wrote' | 'ended' | 'open' {
  *  `busy`: the chat's bot is working right now, so an answer with nothing after it is still being handled. */
 export function foldRelays(items: Item[], busy = false): Item[] {
   const out: Item[] = []
+  // Bots asked together in one "Messaged A and B" line: that line opens their conversation, so their answers add
+  // no "Message from" line of their own (KHA-76, Owner 9 Dec 2026: the one Messaged line, then the bot's answer).
+  let together = new Set<string>()
   for (let i = 0; i < items.length; i++) {
     const it = items[i]!
     const next = items[i + 1]
+    if (it.kind === 'user') together = new Set()
+    if (it.kind === 'meta' && it.variant === 'messaged') together = new Set((it.bots?.length ?? 0) > 1 ? it.bots : [])
     if (it.kind === 'meta' && it.variant === 'message-from' && next?.kind === 'incoming' &&
         next.relay && it.bots?.[0] === next.from) continue
     if (it.kind !== 'incoming' || !it.relay) {
@@ -1157,7 +1176,7 @@ export function foldRelays(items: Item[], busy = false): Item[] {
       continue
     }
     if (it.relay === 'answer') {
-      out.push({ id: `rl-${it.id}`, kind: 'meta', variant: 'message-from', bots: [it.from], relay: 'answer', ts: it.ts })
+      if (!together.has(it.from)) out.push({ id: `rl-${it.id}`, kind: 'meta', variant: 'message-from', bots: [it.from], relay: 'answer', ts: it.ts })
       // The bot that asked tells Owner the result in its own words ("Ghost found…", Owner 2026-11-21); the
       // teammate's own reply stays one tap away on the line above. Only when the asking bot's turn ended with no
       // summary (an older bot that answered [SILENT]) is the teammate's reply shown as it is, so nothing is lost.

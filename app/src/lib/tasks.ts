@@ -120,14 +120,43 @@ export function taskStatusText(task: Pick<BotTask, 'state' | 'activity'>): strin
 }
 
 const WORKING = new Set(['thinking', 'streaming', 'stopping'])
+/** Hermes' "[SILENT]" reply: the bot chose to say nothing (same test as lib/chat.ts, kept here for no imports). */
+const isSilent = (raw: string) => /^\s*\[SILENT\]\s*$/i.test(raw)
 
-/** Where the latest request starts: Owner's last message, or a teammate's request if that came later. */
+const isTeammateRequest = (it: Item) => it.kind === 'incoming' && it.relay === 'request'
+
+/** Where Owner's latest request starts. A teammate's request is not a task of Owner's (KHA-76: Owner, 9 Dec 2026,
+ *  "only the bot I asked answers me"): it stays in the bot-to-bot conversation behind the "Messaged" line. */
 function requestIndex(items: Item[]): number {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i]
-    if (it.kind === 'user' || (it.kind === 'incoming' && it.relay === 'request')) return i
-  }
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'user') return i
   return -1
+}
+
+/** Where Owner's request ends in a bot's own chat: at the next teammate request, which is that bot's work for a
+ *  teammate, not for Owner. */
+function requestEnd(items: Item[], start: number): number {
+  for (let i = Math.max(start, 0) + 1; i < items.length; i++) if (isTeammateRequest(items[i])) return i
+  return items.length
+}
+
+/** How long a hand-off counts as still out: a teammate that never answers must not keep a task working forever. */
+const HAND_OFF_WAIT_S = 10 * 60
+
+/** The teammates the bot asked in its latest hand-off that have not answered yet (no answer, no failure line). */
+export function teammatesOut(turn: Item[], now = Date.now() / 1000): string[] {
+  let at = -1
+  for (let i = turn.length - 1; i >= 0; i--) {
+    const it = turn[i]
+    if (it.kind === 'meta' && it.variant === 'messaged') { at = i; break }
+  }
+  if (at < 0) return []
+  const sent = turn[at]
+  if (sent.kind !== 'meta' || (sent.ts && now - sent.ts > HAND_OFF_WAIT_S)) return []
+  const rest = turn.slice(at + 1)
+  if (rest.some((i) => i.kind === 'error' || i.kind === 'user')) return []
+  const answered = new Set(rest.flatMap((i) => (i.kind === 'incoming' && i.relay === 'answer' ? [i.from]
+    : i.kind === 'meta' && i.variant === 'message-from' ? i.bots ?? [] : [])))
+  return (sent.bots ?? []).filter((b) => !answered.has(b))
 }
 
 /** A task thread (lib/threads.ts) as the Tasks page needs it. */
@@ -155,28 +184,35 @@ export function threadTaskOf(thread: TaskThreadInfo, chat: ChatState | undefined
 export function taskOf(chat: ChatState | undefined, pending = 0, whole = false): BotTask | null {
   if (!chat) return null
   const items = chat.items
-  const start = whole ? items.findIndex((it) => it.kind === 'user' || (it.kind === 'incoming' && it.relay === 'request')) : requestIndex(items)
+  const start = whole ? items.findIndex((it) => it.kind === 'user' || isTeammateRequest(it)) : requestIndex(items)
   const asks = items.filter((i): i is ApprovalItem => i.kind === 'approval' && i.status === 'open')
   if (start < 0 && !asks.length && !pending) return null
   const head = start >= 0 ? items[start] : undefined
-  const turn = start >= 0 ? items.slice(start) : items
-  const answers = turn.filter((i) => i.kind === 'assistant' && !i.interim)
+  // A bot's own chat: the task is Owner's request up to the next teammate request. A thread is one task throughout.
+  const end = whole || start < 0 ? items.length : requestEnd(items, start)
+  const after = end < items.length
+  const turn = start >= 0 ? items.slice(start, end) : items
+  const answers = turn.filter((i) => i.kind === 'assistant' && !i.interim && !isSilent(i.text))
   const last = answers.at(-1)
   // A thread can hold several requests: only an error after the last one fails the task, and only when no answer
   // came after it (a hand-off to a misspelt teammate that the bot then sent again is not a failed task, KHA-75).
-  const since = items.slice(Math.max(requestIndex(items), 0))
+  const since = whole ? items.slice(Math.max(requestIndex(items), 0)) : turn
   const lastAt = (ok: (i: Item) => boolean) => { for (let n = since.length - 1; n >= 0; n--) if (ok(since[n])) return n; return -1 }
   const errorAt = lastAt((i) => i.kind === 'error')
-  const answeredAt = lastAt((i) => i.kind === 'assistant' && !i.interim && !i.stopped)
+  const answeredAt = lastAt((i) => i.kind === 'assistant' && !i.interim && !i.stopped && !isSilent(i.text))
   const error = errorAt > answeredAt ? since[errorAt] : undefined
-  const settled = !pending && !asks.length && chat.status !== 'sending' && !WORKING.has(chat.status) && !error
+  // Once a teammate's request came after it, the bot's work is for the teammate: Owner's task has ended. While the
+  // bot waits for teammates it asked, the task is still working: "I asked them" is not the answer (KHA-76).
+  const waitingOn = after ? [] : teammatesOut(turn)
+  const status = after ? 'idle' : waitingOn.length && chat.status === 'idle' ? 'thinking' : chat.status
+  const settled = !pending && !asks.length && status !== 'sending' && !WORKING.has(status) && !error
     && !(last?.kind === 'assistant' && last.stopped)
   // Questions count only in the answer that ends the chat: once Owner writes again, they are answered.
-  const questions = settled && last?.kind === 'assistant' && items.at(-1) === last ? questionsIn(last.text) : []
+  const questions = settled && last?.kind === 'assistant' && turn.at(-1) === last ? questionsIn(last.text) : []
   const state: TaskState = pending || asks.some((a) => a.ask === 'approval') ? 'approval'
     : asks.length ? 'question'
-      : chat.status === 'sending' ? 'waiting'
-        : WORKING.has(chat.status) ? 'working'
+      : status === 'sending' ? 'waiting'
+        : WORKING.has(status) ? 'working'
           : error ? 'failed'
             : last?.kind === 'assistant' && last.stopped ? 'stopped'
               : questions.length ? 'question'
@@ -193,7 +229,7 @@ export function taskOf(chat: ChatState | undefined, pending = 0, whole = false):
     turn,
     asks,
     pending,
-    activity: state === 'working' ? chat.activity : undefined,
+    activity: state === 'working' ? (waitingOn.length && chat.status === 'idle' ? 'Waiting for teammates' : chat.activity) : undefined,
     error: error?.kind === 'error' ? error.text : undefined,
     questions,
   }

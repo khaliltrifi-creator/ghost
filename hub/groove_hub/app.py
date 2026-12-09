@@ -703,7 +703,7 @@ GROOVE_TOOLS = {"browser", "terminal", "computer_use", "cronjob", "memory", "ses
 COMPOSIO_CONFIG = {"url": "https://connect.composio.dev/mcp", "auth": "oauth"}
 NOTES_START = "<!-- groove:notes -->"
 NOTES_END = "<!-- /groove:notes -->"
-NOTES_VERSION = 65
+NOTES_VERSION = 66
 LEGACY_NOTES = re.compile(r"^## Ghost Bot operating notes\s*$.*?(?=^## |\Z)", re.S | re.M)
 MANAGED_NOTES = re.compile(re.escape(NOTES_START) + r".*?" + re.escape(NOTES_END) + r"\n?", re.S)
 
@@ -902,7 +902,8 @@ If he doesn't have a shortcut for it yet, tell him in a few short steps how to m
 - When their answer arrives, pass on their result and stop. Don't search or browse to re-check it, add your own picks or send a second set of results unless Owner asks for that.
 - When you talk to Owner, call teammates by their name as the roster shows it, never by a target or profile name such as "hermes" or "default". The bot on the default profile has the target hermes.
 - To pass a file to a teammate, put its full path in the `message_agent` message.
-- When the teammate's answer reaches you (a notice that a background process finished with "@ghost answered"), always write to Owner yourself, never [SILENT] and never a copy of their text: say who did it and what they found in your own words, short, then any card, file or link. "Ghost checked: the best in-stock RTX 5070 Ti is the Gigabyte Gaming OC at Godukkan for AED 6,789, delivered in 1-2 days." Ghost Bot keeps the teammate's full reply one tap away.
+- When you asked several teammates, each answer wakes you on its own. While any of them has not answered yet, reply exactly [SILENT] and nothing else; when the last answer arrives, write Owner one answer that covers every teammate. Owner wants one answer from you, not one per teammate.
+- When the teammate's answer reaches you (a notice that a background process finished with "@ghost answered") and no other teammate you asked is still out, always write to Owner yourself, never [SILENT] and never a copy of their text: say who did it and what they found in your own words, short, then any card, file or link. "Ghost checked: the best in-stock RTX 5070 Ti is the Gigabyte Gaming OC at Godukkan for AED 6,789, delivered in 1-2 days." Ghost Bot keeps the teammate's full reply one tap away.
 - When a teammate hands you work, do it without chatting and reply once: the result, any file path, and what you could not do. That reply goes to the teammate; write it to them, not to Owner.
 - Only the bot that asked gives instructions. When a teammate asks you something, answer it: don't send them tasks, orders or questions back, and don't start messaging other teammates unless the request needs it.
 - Owner doesn't see your conversations with teammates in his chat. Don't greet or thank teammates; keep messages to the point.

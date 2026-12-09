@@ -50,10 +50,10 @@ test('archiving keeps working tasks where they are; a new request is not archive
   assert.notEqual(later.key, t.key)
 })
 
-test('a teammate request counts as the task', () => {
+test('a teammate request is not a task: Owner\'s request stays the task (KHA-76)', () => {
   const t = taskOf(chat([user('hi', 1), { id: 'i', kind: 'incoming', from: 'dana', relay: 'request', text: 'Check prices', ts: 9 }]))
-  assert.equal(t.request, 'Check prices')
-  assert.equal(t.from, 'dana')
+  assert.equal(t.request, 'hi')
+  assert.equal(t.from, '')
 })
 
 test('groups come in order, newest first; the badge counts only what waits for you', () => {

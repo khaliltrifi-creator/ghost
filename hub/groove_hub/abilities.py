@@ -673,7 +673,8 @@ def team_note(profile: str, text: str, bots: list[dict]) -> str:
     if not named:
         return ""
     return ("[Groove team: message_agent targets for the teammates named here: " + "; ".join(named) +
-            ". Several at once: one call with the targets comma-separated.]")
+            ". Several at once: one call with the targets comma-separated. Their answers wake you one by one: reply "
+            "[SILENT] until the last one is in, then give Owner one answer that covers them all.]")
 
 
 HANDLES = {"default": "hermes"}

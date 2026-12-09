@@ -6,6 +6,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Archive, ArchiveRestore, ArrowUp, MessageSquare, RotateCcw, Square, TriangleAlert, X } from 'lucide-react'
 import { useGroove } from '../lib/store'
+import { foldRelays, isSilent } from '../lib/chat'
 import { accentVars } from './Avatar'
 import { ApprovalCard, ComputerCard, MetaLine, ToolRow } from './Cards'
 import { Bubble, groupItems, StatusLine } from './ChatView'
@@ -31,8 +32,10 @@ function Transcript({ task, bot }: { task: BotTask; bot: Bot }) {
   const send = useGroove((s) => s.send)
   const scroller = useRef<HTMLDivElement>(null)
   // Waiting permissions and questions are in the "needs you" card below, not in the chat.
-  const rows = useMemo(() => groupItems(task.turn.filter((i) => !(i.kind === 'approval' && i.status === 'open'))), [task.turn])
   const working = task.state === 'working' || task.state === 'waiting'
+  // As in the bot's chat: a teammate's answer is a "Message from" line, the asking bot tells Owner (KHA-76).
+  const rows = useMemo(() => groupItems(foldRelays(task.turn.filter((i) => !(i.kind === 'approval' && i.status === 'open') &&
+    !((i.kind === 'assistant' || i.kind === 'incoming') && isSilent(i.text))), working)), [task.turn, working])
   useEffect(() => {
     const el = scroller.current
     if (el) el.scrollTop = el.scrollHeight
@@ -51,7 +54,7 @@ function Transcript({ task, bot }: { task: BotTask; bot: Bot }) {
             case 'assistant':
               row = (!it.text.trim() && !it.image) || it.streaming ? null : <Bubble item={it} bot={bot} animate={false} />
               break
-            case 'meta': row = <MetaLine item={it} />; break
+            case 'meta': row = <MetaLine item={it} from={task.profile} />; break
             case 'tools': row = <ToolRow tools={it.tools} />; break
             case 'computer': row = <ComputerCard item={it} />; break
             case 'approval': row = <ApprovalCard item={it} profile={task.chatKey} />; break

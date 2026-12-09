@@ -22,8 +22,8 @@ function Preview({ workflow }: { workflow: Workflow }) {
   )
 }
 
-function StartPage({ workflows, runs, onOpen, onCreate }: {
-  workflows: Workflow[]; runs: Record<string, WfRun[]>; onOpen: (id: string) => void; onCreate: (wf: Workflow) => void
+function StartPage({ workflows, runs, onOpen }: {
+  workflows: Workflow[]; runs: Record<string, WfRun[]>; onOpen: (id: string) => void
 }) {
   return (
     <div className="wf-start scroll">
@@ -42,13 +42,7 @@ function StartPage({ workflows, runs, onOpen, onCreate }: {
           })}
         </div>
       </>}
-      {workflows.length === 0 && <p className="wf-note wf-start-empty">No workflows yet. Make one here, or ask a bot in its chat.</p>}
-      <div className="wf-grid">
-        <button className="wf-tile" onClick={() => onCreate(blank())}>
-          <div className="wf-preview blank"><Plus size={18} /></div>
-          <b>New workflow</b>
-        </button>
-      </div>
+      {workflows.length === 0 && <p className="wf-note wf-start-empty">No workflows yet. Create one, or ask a bot in its chat.</p>}
     </div>
   )
 }
@@ -206,6 +200,11 @@ export default function WorkflowsPage() {
               : <button className="pill-btn primary" onClick={() => void runNow()}><Play size={13} /> Run workflow</button>}
           </div>
         </>}
+        {!current && (
+          <div className="wf-top-actions no-drag">
+            <button className="pill-btn primary" onClick={() => create(blank())}><Plus size={13} /> Create workflow</button>
+          </div>
+        )}
       </header>
       {error && <div className="empty-note">{error}</div>}
       {current ? (
@@ -216,7 +215,7 @@ export default function WorkflowsPage() {
           {historyOpen && <HistoryPanel workflow={current} runs={runs[current.id] ?? []} shownRun={run?.id} botName={botName}
             onShowRun={setShownRun} onRestore={restore} onClose={() => setHistoryOpen(false)} />}
         </div>
-      ) : !error && <StartPage workflows={workflows} runs={runs} onOpen={setOpenId} onCreate={create} />}
+      ) : !error && <StartPage workflows={workflows} runs={runs} onOpen={setOpenId} />}
     </div>
   )
 }

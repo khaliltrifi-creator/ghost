@@ -1,21 +1,19 @@
 /**
- * Tasks (KHA-71): each bot's latest piece of work, read from its chat, as one task Owner can follow and answer
- * from the Tasks page: what was asked, the steps, the answer, and what waits for Owner (approvals, questions).
- * Our own design; OpenBot's threads were only looked at for how it feels. No package imports: the app tests run
- * this file directly in Node.
+ * Tasks (KHA-71): each bot's latest piece of work, read from its chat, as one task Owner follows and answers from
+ * the Tasks page. Layout and behaviour follow OpenBot's Threads page, which Owner asked for on 9 Dec 2026 (looked
+ * at, not copied: its license forbids that). Groups: Needs you (answered, or waiting for Owner), Working, Waiting
+ * (sent, not picked up yet), Archived. An answered task stays under Needs you until Owner archives it.
+ * No package imports: the app tests run this file directly in Node.
  */
 import type { ApprovalItem, ChatState, Item } from '../types'
 
-export type TaskState = 'approval' | 'question' | 'working' | 'failed' | 'stopped' | 'answered'
-export type TaskSection = 'needs' | 'working' | 'done'
-
-export interface TaskStep {
-  text: string
-  status: 'done' | 'running' | 'pending' | 'error'
-}
+export type TaskState = 'approval' | 'question' | 'working' | 'waiting' | 'failed' | 'stopped' | 'answered'
+export type TaskSection = 'needs' | 'working' | 'waiting' | 'archived'
 
 export interface BotTask {
   profile: string
+  /** Stable for one request: the archive remembers it, a new request gets a new one. */
+  key: string
   state: TaskState
   /** What Owner (or a teammate bot) asked for. */
   request: string
@@ -23,9 +21,9 @@ export interface BotTask {
   from: string
   /** The bot's answer so far (the last answer bubble of the turn). */
   answer: string
-  streaming: boolean
   ts?: number
-  steps: TaskStep[]
+  /** The chat's items from the request on: what the task panel draws. */
+  turn: Item[]
   /** Hermes approvals and questions of this chat still waiting for Owner. */
   asks: ApprovalItem[]
   /** Hub approvals ("Needs your OK" cards) of this bot. */
@@ -34,24 +32,31 @@ export interface BotTask {
   error?: string
 }
 
-export const TASK_LABEL: Record<TaskState, string> = {
-  approval: 'Waiting for your OK',
-  question: 'Waits for your answer',
-  working: 'Working',
-  failed: 'Failed',
-  stopped: 'Stopped',
-  answered: 'Answered',
+export const SECTION_LABEL: Record<TaskSection, string> = { needs: 'Needs you', working: 'Working', waiting: 'Waiting', archived: 'Archived' }
+
+const SECTION_ORDER: TaskSection[] = ['needs', 'working', 'waiting', 'archived']
+
+export function taskSection(state: TaskState, archived = false): TaskSection {
+  if (archived && state !== 'working' && state !== 'waiting') return 'archived'
+  if (state === 'working') return 'working'
+  if (state === 'waiting') return 'waiting'
+  return 'needs'
 }
 
-export const SECTION_LABEL: Record<TaskSection, string> = { needs: 'Needs you', working: 'Working', done: 'Done' }
-
-export function taskSection(state: TaskState): TaskSection {
-  if (state === 'approval' || state === 'question') return 'needs'
-  return state === 'working' ? 'working' : 'done'
+/** The words at the right end of a row: what the task waits on, or the bot's current step. */
+export function taskStatusText(task: Pick<BotTask, 'state' | 'activity'>): string {
+  switch (task.state) {
+    case 'approval':
+    case 'question': return 'Waits for you'
+    case 'working': return task.activity || 'Working'
+    case 'waiting': return 'Waiting'
+    case 'failed': return 'Failed'
+    case 'stopped': return 'Stopped'
+    default: return 'Answered'
+  }
 }
 
-const BUSY = new Set(['sending', 'thinking', 'streaming', 'stopping'])
-const TODO_STATUS: Record<string, TaskStep['status']> = { completed: 'done', done: 'done', in_progress: 'running', active: 'running', cancelled: 'done' }
+const WORKING = new Set(['thinking', 'streaming', 'stopping'])
 
 /** Where the latest request starts: Owner's last message, or a teammate's request if that came later. */
 function requestIndex(items: Item[]): number {
@@ -62,72 +67,101 @@ function requestIndex(items: Item[]): number {
   return -1
 }
 
-function stepsOf(turn: Item[], todos: ChatState['todos'], describe: (name: string, args: unknown) => string): TaskStep[] {
-  if (todos?.length) return todos.map((t) => ({ text: t.text, status: TODO_STATUS[t.status] ?? 'pending' }))
-  const steps: TaskStep[] = []
-  for (const it of turn) {
-    if (it.kind === 'tool') {
-      steps.push({ text: it.label || describe(it.name, it.args), status: it.status === 'running' ? 'running' : it.status === 'error' ? 'error' : 'done' })
-    } else if (it.kind === 'computer') {
-      steps.push({ text: it.description || describe(it.name, undefined), status: it.status === 'error' ? 'error' : it.status === 'done' ? 'done' : 'running' })
-    }
-  }
-  return steps
-}
-
 /** The task a bot's chat shows now, or null when the chat has no request yet (or isn't loaded). */
-export function taskOf(chat: ChatState | undefined, pending = 0, describe: (name: string, args: unknown) => string = (n) => n): BotTask | null {
+export function taskOf(chat: ChatState | undefined, pending = 0): BotTask | null {
   if (!chat) return null
   const items = chat.items
   const start = requestIndex(items)
   const asks = items.filter((i): i is ApprovalItem => i.kind === 'approval' && i.status === 'open')
   if (start < 0 && !asks.length && !pending) return null
   const head = start >= 0 ? items[start] : undefined
-  const turn = start >= 0 ? items.slice(start + 1) : items
+  const turn = start >= 0 ? items.slice(start) : items
   const answers = turn.filter((i) => i.kind === 'assistant' && !i.interim)
   const last = answers.at(-1)
   const error = [...turn].reverse().find((i) => i.kind === 'error')
-  const working = BUSY.has(chat.status)
   const state: TaskState = pending || asks.some((a) => a.ask === 'approval') ? 'approval'
     : asks.length ? 'question'
-      : working ? 'working'
-        : error ? 'failed'
-          : last?.kind === 'assistant' && last.stopped ? 'stopped'
-            : 'answered'
+      : chat.status === 'sending' ? 'waiting'
+        : WORKING.has(chat.status) ? 'working'
+          : error ? 'failed'
+            : last?.kind === 'assistant' && last.stopped ? 'stopped'
+              : 'answered'
   return {
     profile: chat.profile,
+    key: `${chat.profile}:${head?.id ?? 'asks'}`,
     state,
     request: head?.kind === 'user' || head?.kind === 'incoming' ? head.text : '',
     from: head?.kind === 'incoming' ? head.from : '',
     answer: last?.kind === 'assistant' ? last.text : '',
-    streaming: last?.kind === 'assistant' && Boolean(last.streaming),
     ts: head?.ts ?? last?.ts,
-    steps: stepsOf(turn, working ? chat.todos : undefined, describe),
+    turn,
     asks,
     pending,
-    activity: working ? chat.activity : undefined,
+    activity: state === 'working' ? chat.activity : undefined,
     error: error?.kind === 'error' ? error.text : undefined,
   }
 }
 
-/** Tasks in their sections: Needs you first, then Working, then Done; newest first inside each. */
-export function groupTasks(tasks: BotTask[]): { section: TaskSection; tasks: BotTask[] }[] {
-  const order: TaskSection[] = ['needs', 'working', 'done']
-  return order
+/** Tasks in their groups (Needs you, Working, Waiting, Archived), newest first inside each; empty groups left out. */
+export function groupTasks(tasks: BotTask[], archived: ReadonlySet<string> = new Set()): { section: TaskSection; tasks: BotTask[] }[] {
+  return SECTION_ORDER
     .map((section) => ({
       section,
-      tasks: tasks.filter((t) => taskSection(t.state) === section).sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0)),
+      tasks: tasks.filter((t) => taskSection(t.state, archived.has(t.key)) === section).sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0)),
     }))
     .filter((g) => g.tasks.length > 0)
 }
 
-/** How many tasks wait for Owner, for the side column's badge. */
+/** How many tasks wait for Owner to act (approve, answer), for the side column's badge. Answered ones don't count. */
 export function needsYouCount(tasks: BotTask[]): number {
-  return tasks.filter((t) => taskSection(t.state) === 'needs').length
+  return tasks.filter((t) => t.state === 'approval' || t.state === 'question').length
 }
 
 /** A request cut to one line for the list. */
 export function taskTitle(task: Pick<BotTask, 'request' | 'answer'>, max = 90): string {
   const text = (task.request || task.answer || 'Waiting for your OK').replace(/\s+/g, ' ').trim()
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
+}
+
+/** Choice n (1-based, from the number keys) of a question, or undefined. */
+export function choiceAt(ask: Pick<ApprovalItem, 'choices'>, n: number): string | undefined {
+  return Number.isInteger(n) && n >= 1 ? ask.choices[n - 1] : undefined
+}
+
+/** A..Z for the lettered answers of a question. */
+export function choiceLetter(index: number): string {
+  return String.fromCharCode(65 + (index % 26))
+}
+
+/**
+ * Steps a denied approval stopped: Hermes still reports the tool call as finished, so the chat drew a tick for a
+ * command that never ran. The step just before a denied approval is marked failed.
+ */
+export function markDeniedSteps<T extends Item>(items: T[]): T[] {
+  const denied = new Set<number>()
+  items.forEach((it, i) => {
+    if (it.kind !== 'approval' || it.ask !== 'approval' || it.status !== 'denied') return
+    for (let j = i - 1; j >= 0; j--) {
+      const prev = items[j]
+      if (prev.kind === 'tool') { denied.add(j); break }
+      if (prev.kind === 'user' || prev.kind === 'assistant') break
+    }
+  })
+  if (!denied.size) return items
+  return items.map((it, i) => (denied.has(i) && it.kind === 'tool' ? { ...it, status: 'error' as const } : it))
+}
+
+/** Words on a Hermes permission's answers (running a command, reading files). */
+export function permissionLabel(choice: string): string {
+  return choice === 'once' ? 'Allow once' : choice === 'session' ? 'Allow in this chat' : choice === 'always' ? 'Always allow' : choice === 'deny' ? 'Deny' : choice
+}
+
+/**
+ * The answers to a hub "Needs your OK" (an email to send, a payment, a delete), worded for what it does
+ * (Owner, 9 Dec 2026: "if it's an email waiting for approval to be sent then it should be smart enough to know").
+ */
+export function actionChoices(kind: 'send' | 'buy' | 'delete' | 'other'): { choice: 'once' | 'deny'; label: string }[] {
+  const yes = kind === 'send' ? 'Send it' : kind === 'buy' ? 'Pay' : kind === 'delete' ? 'Delete it' : 'Approve'
+  const no = kind === 'send' ? "Don't send" : kind === 'buy' ? "Don't pay" : kind === 'delete' ? 'Keep it' : 'Deny'
+  return [{ choice: 'once', label: yes }, { choice: 'deny', label: no }]
 }

@@ -73,12 +73,17 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
 
 ## Open items
 
-- **Tasks page rejected (KHA-71, 9 Dec 2026).** khalil wants it to look and behave exactly like OpenBot's Threads
-  page. Reference screenshots of OpenBot 0.87.0 and of our page are in `docs/openbot-ref/`. OpenBot's OpenRouter key
-  is rejected, so only its empty page (greyed example rows) could be studied. Rebuild waits on khalil's answers
-  about the populated list, what a click opens, threads per bot, naming and approvals. Do not guess.
-
-- Tasks on the phone layout: the page is reachable only from the side column, which the phone does not show.
-- Parallel tasks per bot (see Decisions).
-- A denied command's step still shows a check mark in Steps (Hermes reports the tool call as finished).
+- **Tasks page rebuilt like OpenBot's Threads page (KHA-71, 9 Dec 2026), waiting on khalil's review.** Start box
+  with a bot picker ("Describe the task"), a "Dana took …  Undo  Open" strip (the task is held 4 s before it is sent,
+  so Undo works), thin rows grouped Needs you / Working / Waiting / Archived, and a panel on the right with the
+  thread (your bubbles in the bot's colour, "N steps · N failed · time"), Archive, Open in chat, a "Dana needs you"
+  card and a reply box. Permissions get Allow once / Deny / Allow in this chat / Always allow; questions get lettered
+  answers, Something else, Skip and Done; hub actions get wording for their kind (Send it / Don't send, Pay, Delete
+  it / Keep it). Number keys pick, Enter sends, Esc closes. Failed tasks get Retry; a denied step shows a red ✕.
+  On the phone, a Tasks button sits in the bot list's top bar. Files: `lib/tasks.ts`, `lib/taskHold.ts`,
+  `lib/taskArchive.ts` (archived keys in localStorage), `components/TasksPage.tsx`, `TaskThread.tsx`,
+  `NeedsYouCard.tsx`, `TaskIcon.tsx`, `styles/tasks.css`. Our screenshots: `docs/openbot-ref/20-…24-ours-*.jpg`.
+  Not like OpenBot yet: no mic in the start box, titles are the request text (OpenBot's bot writes a short title),
+  and one task per bot.
+- Parallel tasks per bot (a Hermes session per task, chat tabs): next step after khalil reviews the page.
 - Approvals, voice and the iPhone on Hermes 1.0 have not had a full test yet.

@@ -165,17 +165,30 @@ function RelayName({ profile }: { profile: string }) {
   )
 }
 
+/** How long a run of steps took ("7s", "1m 26s"), from the first step's time to the last's; '' when unknown. */
+function stepsTook(tools: ToolItem[]): string {
+  const times = tools.map((t) => t.ts).filter((t): t is number => typeof t === 'number')
+  if (times.length < 2) return ''
+  const s = Math.round(Math.max(...times) - Math.min(...times))
+  if (s < 1) return ''
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`
+}
+
 export function ToolRow({ tools: all }: { tools: ToolItem[] }) {
   const [open, setOpen] = useState(false)
   // The bot's in-between lines ride along inside the menu but don't count as steps.
   const tools = all.filter((t) => t.name !== '__note')
   const running = tools.some((t) => t.status === 'running')
+  const failed = tools.filter((t) => t.status === 'error').length
+  const took = stepsTook(tools)
   if (!tools.length) return null
   return (
     <div className="tools">
       <button className="tools-head" onClick={() => setOpen(!open)} aria-expanded={open}>
         <Wrench size={13} />
-        <span>{running ? (tools.at(-1)?.label || activityFor(tools.at(-1)!.name, tools.at(-1)!.args)) : `${tools.length} step${tools.length > 1 ? 's' : ''}${tools.some((t) => t.status === 'error') ? ` · ${tools.filter((t) => t.status === 'error').length} failed` : ''}`}</span>
+        <span>{running ? (tools.at(-1)?.label || activityFor(tools.at(-1)!.name, tools.at(-1)!.args)) : `${tools.length} step${tools.length > 1 ? 's' : ''}`}</span>
+        {!running && failed > 0 && <span className="tools-failed">{failed} failed</span>}
+        {!running && took && <span className="tools-took">{took}</span>}
         <ChevronRight size={13} className="chev" style={{ transform: open ? 'rotate(90deg)' : undefined }} />
       </button>
       <AnimatePresence initial={false}>

@@ -28,6 +28,7 @@ import { ChatImage, Markdown, MentionText } from './Markdown'
 import { RelayPill, RelayView } from './RelayView'
 import type { AssistantItem, Bot, IncomingItem, Item, Reaction, ToolItem, UserItem } from '../types'
 import { ask } from '../lib/ask'
+import { markDeniedSteps } from '../lib/tasks'
 
 const OWN_STEP_SLACK_S = 0.5
 
@@ -237,7 +238,7 @@ function messageInfo(item: UserItem | AssistantItem | IncomingItem): string | un
 const isPagePath = (p: string) => /\.page\.(tsx|jsx|json)$/i.test(p)
 const LatestPages = createContext<Map<string, string>>(new Map())
 
-const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserItem | AssistantItem | IncomingItem; bot: Bot; animate: boolean }) {
+export const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserItem | AssistantItem | IncomingItem; bot: Bot; animate: boolean }) {
   const profile = bot.profile
   const mine = item.kind === 'user'
   const latestPages = useContext(LatestPages)
@@ -482,7 +483,7 @@ const Bubble = memo(function Bubble({ item, bot, animate }: { item: UserItem | A
 })
 
 /** Live activity derived from gateway events, with the bot's own step list when it keeps one. */
-function StatusLine({ text, todos }: { text: string; todos?: { text: string; status: string }[] }) {
+export function StatusLine({ text, todos }: { text: string; todos?: { text: string; status: string }[] }) {
   return (
     <div className="status-block" role="status" aria-live="polite">
       <div className="status-line">
@@ -505,8 +506,8 @@ function StatusLine({ text, todos }: { text: string; todos?: { text: string; sta
 }
 
 /** Consecutive tool calls collapse into a steps row (lib/chat groupSteps). */
-function groupItems(items: Item[]): (Item | { kind: 'tools'; id: string; tools: ToolItem[] })[] {
-  return groupSteps(items)
+export function groupItems(items: Item[]): (Item | { kind: 'tools'; id: string; tools: ToolItem[] })[] {
+  return groupSteps(markDeniedSteps(items))
 }
 
 const scrolling = new WeakMap<HTMLElement, () => void>()

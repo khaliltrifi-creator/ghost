@@ -1,18 +1,17 @@
-/** The Tasks page (KHA-71, Owner 9 Dec 2026: "a task thread view where I can approve, deny, etc."): every bot's
- *  latest work in sections (Needs you, Working, Done) and, beside the list, the open task: what was asked, the
- *  steps, the answer, the approvals and questions with their buttons, Stop, a reply box and Open in chat.
- *  The data is the bots' own chats (lib/tasks.ts); nothing new is stored. */
-import { useMemo, useState, type FormEvent } from 'react'
-import { ArrowUp, Check, CircleAlert, CircleDashed, Loader2, MessageSquare, Plus, Square, X } from 'lucide-react'
+/** The Tasks page (KHA-71). Owner, 9 Dec 2026: it must look and behave like OpenBot's Threads page (rebuilt here,
+ *  not copied). A start box with a bot picker; under it the tasks in thin rows grouped Needs you / Working /
+ *  Waiting / Archived; a click opens the task in a panel on the right (components/TaskThread). A task started here
+ *  waits a few seconds so Undo can take it back. The data is the bots' own chats (lib/tasks.ts). */
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { ArrowUp, Check, ChevronDown, ChevronLeft, Search, X } from 'lucide-react'
 import { useGroove } from '../lib/store'
 import { useApprovals } from '../lib/approvalsLive'
-import { approvalAge } from '../lib/approvals'
-import { activityFor } from '../lib/chat'
-import { groupTasks, needsYouCount, SECTION_LABEL, TASK_LABEL, taskOf, taskTitle, type BotTask, type TaskStep } from '../lib/tasks'
+import { useTaskArchive } from '../lib/taskArchive'
+import { useTaskHold, type HeldTask } from '../lib/taskHold'
+import { groupTasks, needsYouCount, SECTION_LABEL, taskOf, taskStatusText, taskTitle, type BotTask } from '../lib/tasks'
 import { Avatar } from './Avatar'
-import { Markdown } from './Markdown'
-import { ApprovalCard } from './Cards'
-import { ApprovalCardView } from './ApprovalTray'
+import { TaskIcon } from './TaskIcon'
+import { TaskThread } from './TaskThread'
 import type { Bot } from '../types'
 import '../styles/tasks.css'
 
@@ -21,198 +20,169 @@ export function useTasks(): BotTask[] {
   const bots = useGroove((s) => s.bots)
   const chats = useGroove((s) => s.chats)
   const approvals = useApprovals((s) => s.list)
-  return useMemo(() => {
-    const name = (profile: string) => bots.find((b) => b.profile === profile)?.name ?? profile
-    const describe = (tool: string, args: unknown) => activityFor(tool, args, name)
-    return bots
-      .filter((b) => !b.hidden)
-      .map((b) => taskOf(chats[b.profile], approvals.filter((a) => a.profile === b.profile).length, describe))
-      .filter((t): t is BotTask => t !== null)
-  }, [bots, chats, approvals])
+  return useMemo(() => bots
+    .filter((b) => !b.hidden)
+    .map((b) => taskOf(chats[b.profile], approvals.filter((a) => a.profile === b.profile).length))
+    .filter((t): t is BotTask => t !== null), [bots, chats, approvals])
 }
 
-/** The number on the side column's Tasks button. */
+/** The number on the Tasks button: what waits for Owner to approve or answer. */
 export function useNeedsYou(): number {
   return needsYouCount(useTasks())
 }
 
-const age = (ts?: number) => (ts ? approvalAge(ts) : '')
-
-function StateChip({ task }: { task: BotTask }) {
-  return <span className={`task-chip state-${task.state}`}><span className="task-dot" />{TASK_LABEL[task.state]}</span>
+/** A held task shown under Waiting until it goes to the bot. */
+function heldAsTask(h: HeldTask): BotTask {
+  return { profile: h.profile, key: h.id, state: 'waiting', request: h.text, from: '', answer: '', ts: h.at / 1000, turn: [], asks: [], pending: 0 }
 }
 
-function TaskRow({ task, bot, open, onOpen }: { task: BotTask; bot?: Bot; open: boolean; onOpen: () => void }) {
+function BotPicker({ bots, value, onChange }: { bots: Bot[]; value: string; onChange: (profile: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const wrap = useRef<HTMLDivElement>(null)
+  const bot = bots.find((b) => b.profile === value)
+  useEffect(() => {
+    if (!open) return
+    const away = (event: MouseEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false) }
+    const esc = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) } }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc, true)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc, true) }
+  }, [open])
+  const shown = bots.filter((b) => b.name.toLowerCase().includes(query.trim().toLowerCase()))
+  return (
+    <div className="task-picker" ref={wrap}>
+      <button type="button" className="task-picker-btn" onClick={() => { setOpen(!open); setQuery('') }} aria-haspopup="listbox" aria-expanded={open}
+        aria-label={`Start the task with ${bot?.name ?? 'a bot'}`}>
+        {bot && <Avatar bot={bot} size={16} rest />}
+        <span>{bot?.name ?? 'Pick a bot'}</span>
+        <ChevronDown size={13} style={{ transform: open ? 'rotate(180deg)' : undefined }} />
+      </button>
+      {open && (
+        <div className="task-picker-pop" role="listbox" aria-label="Bots">
+          <label className="task-picker-search">
+            <Search size={13} />
+            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search bots"
+              onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) { onChange(shown[0].profile); setOpen(false) } }} />
+          </label>
+          {shown.map((b) => (
+            <button type="button" key={b.profile} role="option" aria-selected={b.profile === value} className="task-picker-item"
+              onClick={() => { onChange(b.profile); setOpen(false) }}>
+              <Avatar bot={b} size={16} rest />
+              <span>{b.name}</span>
+              {b.profile === value && <Check size={14} />}
+            </button>
+          ))}
+          {!shown.length && <div className="task-picker-none">No bot by that name</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function StartBox({ bots, profile, setProfile }: { bots: Bot[]; profile: string; setProfile: (p: string) => void }) {
+  const start = useTaskHold((s) => s.start)
+  const [text, setText] = useState('')
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const value = text.trim()
+    if (!value || !profile) return
+    start(profile, value)
+    setText('')
+  }
+  return (
+    <form className="task-start" onSubmit={submit}>
+      <BotPicker bots={bots} value={profile} onChange={setProfile} />
+      <textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder="Describe the task"
+        aria-label="What do you want to get done?"
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) submit(e) }} />
+      <button type="submit" className="task-send" disabled={!text.trim() || !profile} aria-label="Start task"><ArrowUp size={16} /></button>
+    </form>
+  )
+}
+
+/** "Dana took “…”" with Undo (while it still waits to go), Open and a close button. */
+function TookStrip({ bots, onOpen }: { bots: Bot[]; onOpen: (profile: string) => void }) {
+  const last = useTaskHold((s) => s.last)
+  const held = useTaskHold((s) => s.held)
+  const undo = useTaskHold((s) => s.undo)
+  const dismiss = useTaskHold((s) => s.dismiss)
+  if (!last) return null
+  const bot = bots.find((b) => b.profile === last.profile)
+  const canUndo = held.some((h) => h.id === last.id)
+  return (
+    <div className="task-took" role="status">
+      {bot && <Avatar bot={bot} size={16} rest />}
+      <span className="task-took-who">{bot?.name ?? last.profile}</span>
+      <span className="task-took-what">took “{taskTitle({ request: last.text, answer: '' }, 60)}”</span>
+      {canUndo && <button type="button" onClick={() => undo(last.id)}>Undo</button>}
+      <button type="button" onClick={() => onOpen(last.profile)}>Open</button>
+      <button type="button" className="task-took-x" onClick={dismiss} aria-label="Dismiss"><X size={14} /></button>
+    </div>
+  )
+}
+
+function TaskRow({ task, bot, open, archived, onOpen }: { task: BotTask; bot?: Bot; open: boolean; archived: boolean; onOpen: () => void }) {
+  const blue = !archived && (task.state === 'answered' || task.state === 'approval' || task.state === 'question')
   return (
     <button className={`task-row${open ? ' open' : ''}`} onClick={onOpen} aria-current={open ? 'true' : undefined}>
-      {bot ? <Avatar bot={bot} size={30} rest /> : <span className="task-avatar-missing" />}
-      <span className="task-row-text">
-        <span className="task-row-top"><b>{bot?.name ?? task.profile}</b><small>{age(task.ts)}</small></span>
-        <span className="task-row-title">{taskTitle(task)}</span>
-        <StateChip task={task} />
-      </span>
+      <TaskIcon state={task.state} />
+      <span className="task-row-title">{taskTitle(task)}</span>
+      <span className={`task-row-status${blue ? ' blue' : ''} state-${task.state}`}>{taskStatusText(task)}</span>
+      {bot ? <Avatar bot={bot} size={18} rest /> : <span className="task-avatar-missing" />}
     </button>
   )
 }
 
-function StepIcon({ status }: { status: TaskStep['status'] }) {
-  if (status === 'done') return <Check size={13} />
-  if (status === 'running') return <Loader2 size={13} className="spin" />
-  if (status === 'error') return <CircleAlert size={13} />
-  return <CircleDashed size={13} />
-}
-
-function ReplyBox({ task, name }: { task: BotTask; name: string }) {
-  const send = useGroove((s) => s.send)
-  const answer = useGroove((s) => s.answer)
-  const [text, setText] = useState('')
-  // A question with no ready answers is answered by typing; otherwise the text goes to the bot as a message.
-  const freeAsk = task.asks.find((a) => a.ask === 'clarify' && !a.choices.length)
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    const value = text.trim()
-    if (!value) return
-    if (freeAsk) void answer(task.profile, freeAsk.id, value)
-    else void send(task.profile, value)
-    setText('')
-  }
-  return (
-    <form className="task-reply" onSubmit={submit}>
-      <textarea value={text} rows={1} placeholder={freeAsk ? `Answer ${name}` : `Message ${name} about this task`}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) submit(e) }} />
-      <button className="task-send" type="submit" disabled={!text.trim()} aria-label="Send"><ArrowUp size={16} /></button>
-    </form>
-  )
-}
-
-function TaskPanel({ task, bot }: { task: BotTask; bot?: Bot }) {
-  const stop = useGroove((s) => s.stop)
-  const set = useGroove((s) => s.set)
-  const openBot = useGroove((s) => s.openBot)
-  // As in the chat: a hub OK whose request the chat draws as its own card (inChat) shows once, as that card.
-  const hubAsks = useApprovals((s) => s.list).filter((a) => a.profile === task.profile && !a.inChat)
-  const fromBot = useGroove((s) => s.bots.find((b) => b.profile === task.from))
-  const name = bot?.name ?? task.profile
-  const openInChat = () => { set({ page: 'chat', mobileView: 'chat' }); void openBot(task.profile) }
-  return (
-    <section className="task-panel" aria-label={`Task of ${name}`}>
-      <header className="task-panel-head">
-        {bot && <Avatar bot={bot} size={34} rest />}
-        <div className="task-panel-who">
-          <b>{name}</b>
-          <StateChip task={task} />
-        </div>
-        <div className="task-panel-actions">
-          {task.state === 'working' && (
-            <button className="pill-btn" onClick={() => void stop(task.profile)}><Square size={13} /> Stop</button>
-          )}
-          <button className="pill-btn" onClick={openInChat}><MessageSquare size={14} /> Open in chat</button>
-        </div>
-      </header>
-      <div className="task-panel-body scroll">
-        {task.request && (
-          <div className="task-block">
-            <div className="task-label">{fromBot ? `${fromBot.name} asked` : 'You asked'}{task.ts ? ` · ${age(task.ts)}` : ''}</div>
-            <div className="task-request selectable">{task.request}</div>
-          </div>
-        )}
-        {(hubAsks.length > 0 || task.asks.length > 0) && (
-          <div className="task-block">
-            <div className="task-label">Waiting for you</div>
-            <div className="task-asks">
-              {hubAsks.map((a) => <ApprovalCardView key={a.id} item={a} />)}
-              {task.asks.map((a) => <ApprovalCard key={a.id} item={a} profile={task.profile} />)}
-            </div>
-          </div>
-        )}
-        {task.steps.length > 0 && (
-          <div className="task-block">
-            <div className="task-label">Steps</div>
-            <ol className="task-steps">
-              {task.steps.map((s, i) => (
-                <li key={i} className={`task-step ${s.status}`}><StepIcon status={s.status} /><span>{s.text}</span></li>
-              ))}
-            </ol>
-          </div>
-        )}
-        {task.state === 'working' && !task.answer && <div className="task-activity shimmer">{task.activity ?? 'Working'}</div>}
-        {task.answer && (
-          <div className="task-block">
-            <div className="task-label">{task.state === 'working' ? 'Writing' : 'Answer'}</div>
-            <div className="task-answer selectable"><Markdown text={task.answer} streaming={task.streaming} /></div>
-          </div>
-        )}
-        {task.error && <div className="task-error"><CircleAlert size={14} /> <span className="selectable">{task.error}</span></div>}
-      </div>
-      <ReplyBox key={task.profile} task={task} name={name} />
-    </section>
-  )
-}
-
-function NewTask({ bots, onStarted, onCancel }: { bots: Bot[]; onStarted: (profile: string) => void; onCancel: () => void }) {
-  const send = useGroove((s) => s.send)
-  const [profile, setProfile] = useState(bots[0]?.profile ?? '')
-  const [text, setText] = useState('')
-  const start = (event: FormEvent) => {
-    event.preventDefault()
-    const value = text.trim()
-    if (!value || !profile) return
-    void send(profile, value)
-    onStarted(profile)
-  }
-  return (
-    <form className="task-new" onSubmit={start}>
-      <div className="task-label">What do you want done?</div>
-      <textarea autoFocus rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="Describe the task"
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) start(e) }} />
-      <div className="task-new-foot">
-        <select className="field" value={profile} onChange={(e) => setProfile(e.target.value)} aria-label="Bot">
-          {bots.map((b) => <option key={b.profile} value={b.profile}>{b.name}</option>)}
-        </select>
-        <button type="button" className="pill-btn" onClick={onCancel}><X size={13} /> Cancel</button>
-        <button type="submit" className="pill-btn primary" disabled={!text.trim() || !profile}>Start task</button>
-      </div>
-    </form>
-  )
-}
-
 export function TasksPage() {
-  const bots = useGroove((s) => s.bots)
+  const allBots = useGroove((s) => s.bots)
+  const bots = useMemo(() => allBots.filter((b) => !b.hidden), [allBots])
   const tasks = useTasks()
-  const groups = groupTasks(tasks)
+  const held = useTaskHold((s) => s.held)
+  const archived = useTaskArchive((s) => s.keys)
+  const toggleArchive = useTaskArchive((s) => s.toggle)
   const [openProfile, setOpenProfile] = useState<string>()
-  const [composing, setComposing] = useState(false)
-  const shown = groups.flatMap((g) => g.tasks)
-  const current = shown.find((t) => t.profile === openProfile) ?? shown[0]
-  const visible = bots.filter((b) => !b.hidden)
-  const waiting = needsYouCount(tasks)
+  const [profile, setProfile] = useState('')
+  useEffect(() => { if (!profile && bots[0]) setProfile(bots[0].profile) }, [profile, bots])
+  const groups = groupTasks([...tasks, ...held.map(heldAsTask)], archived)
+  const current = openProfile ? tasks.find((t) => t.profile === openProfile) : undefined
+  const currentBot = current && bots.find((b) => b.profile === current.profile)
+  useEffect(() => {
+    if (!current) return
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) setOpenProfile(undefined) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [current])
+  const empty = !groups.length
+  const set = useGroove((s) => s.set)
   return (
-    <div className="tasks-page">
-      <aside className="tasks-list" aria-label="Tasks">
-        <header className="tasks-head">
+    <div className={`tasks-page${current ? ' with-panel' : ''}`}>
+      <div className="tasks-main scroll">
+        {/* The phone has no side column: a back button to the bots. */}
+        <header className="tasks-phone-head">
+          <button className="icon-btn" onClick={() => set({ page: 'chat', mobileView: 'list' })} aria-label="Back to bots"><ChevronLeft size={20} /></button>
           <h2>Tasks</h2>
-          {waiting > 0 && <span className="tasks-waiting">{waiting} waiting for you</span>}
-          <button className="icon-btn" onClick={() => setComposing(true)} aria-label="New task" title="New task"><Plus size={17} /></button>
         </header>
-        {composing && <NewTask bots={visible} onCancel={() => setComposing(false)}
-          onStarted={(p) => { setComposing(false); setOpenProfile(p) }} />}
-        <div className="tasks-scroll scroll">
+        <div className={`tasks-col${empty ? ' empty' : ''}`}>
+          {empty && <h1 className="tasks-hello">What do you want to get done?</h1>}
+          <StartBox bots={bots} profile={profile} setProfile={setProfile} />
+          <TookStrip bots={bots} onOpen={setOpenProfile} />
           {groups.map((g) => (
-            <div key={g.section} className="tasks-section">
-              <div className="tasks-section-title">{SECTION_LABEL[g.section]} <span>{g.tasks.length}</span></div>
+            <section key={g.section} className="tasks-group" aria-label={SECTION_LABEL[g.section]}>
+              <h3 className="tasks-group-title">{SECTION_LABEL[g.section]} <span>{g.tasks.length}</span></h3>
               {g.tasks.map((t) => (
-                <TaskRow key={t.profile} task={t} bot={bots.find((b) => b.profile === t.profile)}
-                  open={t.profile === current?.profile} onOpen={() => setOpenProfile(t.profile)} />
+                <TaskRow key={t.key} task={t} bot={bots.find((b) => b.profile === t.profile)}
+                  open={t.profile === current?.profile && !t.key.startsWith('held-')} archived={g.section === 'archived'}
+                  onOpen={() => { if (!t.key.startsWith('held-')) setOpenProfile(t.profile) }} />
               ))}
-            </div>
+            </section>
           ))}
-          {!groups.length && <p className="empty-note">No tasks yet. Ask a bot something, or press + to start one.</p>}
         </div>
-      </aside>
-      {current
-        ? <TaskPanel key={current.profile} task={current} bot={bots.find((b) => b.profile === current.profile)} />
-        : <div className="task-panel empty"><p className="empty-note">Pick a task to see its steps and answer it.</p></div>}
+      </div>
+      {current && currentBot && (
+        <TaskThread key={current.profile} task={current} bot={currentBot} archived={archived.has(current.key)}
+          onArchive={() => toggleArchive(current.key)} onClose={() => setOpenProfile(undefined)} />
+      )}
     </div>
   )
 }

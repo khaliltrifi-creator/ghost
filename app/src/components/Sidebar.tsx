@@ -1,7 +1,7 @@
 import { FIRST, ShowMore, useShowMore } from './ShowMore'
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, Clock, LayoutGrid, Network, Plug, Plus, Search, Sparkles, Star, X } from 'lucide-react'
+import { ChevronDown, Clock, LayoutGrid, ListChecks, Network, Plug, Plus, Search, Sparkles, Star, X } from 'lucide-react'
 import { useGroove } from '../lib/store'
 import { hub } from '../lib/hub'
 import { UsageMeter } from './UsageMeter'
@@ -14,6 +14,7 @@ import { SwipeRow } from './SwipeRow'
 import { useBotHoldMenu } from './BotHoldMenu'
 import type { Bot } from '../types'
 import { initials } from '../lib/initials'
+import { useNeedsYou } from './TasksPage'
 
 
 
@@ -235,6 +236,7 @@ export function Sidebar() {
   const set = useGroove((s) => s.set)
   const [apps, setApps] = useState(false)
   const phone = usePhoneLayout()
+  const waiting = useNeedsYou()
   const [drag, setDrag] = useState<RosterDrag | null>(null)
   const dragging = useRef<RosterDrag | null>(null)
   const [target, setTarget] = useState<Destination | null>(null)
@@ -302,6 +304,12 @@ export function Sidebar() {
         </button>
         {phone && <UsageMeter />}
         <div className="sidebar-actions no-drag">
+          {/* The phone has no side column, so Tasks sits here (KHA-71); the PC hides it beside the canvas button. */}
+          <button className="icon-btn sidebar-canvas sidebar-tasks" onClick={() => set({ page: 'tasks' })}
+            aria-label={waiting ? `Tasks, ${waiting} waiting for you` : 'Tasks'} title="Tasks">
+            <ListChecks size={17} strokeWidth={2.2} />
+            {waiting > 0 && <span className="rail-badge" aria-hidden="true">{waiting > 9 ? '9+' : waiting}</span>}
+          </button>
           <button className="icon-btn sidebar-canvas" onClick={() => set({ page: 'canvas' })} aria-label="Canvas" title="Canvas">
             <Network size={17} strokeWidth={2.2} />
           </button>

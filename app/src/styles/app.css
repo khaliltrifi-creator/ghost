@@ -956,6 +956,19 @@
 .tools-head:hover {
   color: var(--text);
 }
+/* "2 failed" and "1m 26s" after the step count (KHA-71). */
+.tools-failed {
+  padding: 1px 6px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+  font-size: 12px;
+}
+.tools-took {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .tools-head .chev {
   transition: transform var(--t-slow) var(--ease-out);
 }

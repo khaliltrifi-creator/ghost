@@ -1,4 +1,4 @@
-import { groupTasks, needsYouCount, taskOf, taskSection, taskTitle } from '../src/lib/tasks.ts'
+import { choiceAt, choiceLetter, groupTasks, markDeniedSteps, needsYouCount, taskOf, taskSection, taskStatusText, taskTitle } from '../src/lib/tasks.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -19,7 +19,10 @@ test('the latest request and its answer make the task', () => {
   assert.equal(t.answer, 'Here is the plan')
   assert.equal(t.state, 'answered')
   assert.equal(t.ts, 5)
-  assert.equal(taskSection(t.state), 'done')
+  assert.equal(taskSection(t.state), 'needs')
+  assert.equal(taskSection(t.state, true), 'archived')
+  assert.equal(taskStatusText(t), 'Answered')
+  assert.equal(t.turn[0].text, 'Plan my week')
 })
 
 test('a waiting approval or a hub OK puts the task under Needs you', () => {
@@ -29,16 +32,22 @@ test('a waiting approval or a hub OK puts the task under Needs you', () => {
   assert.equal(taskOf(chat([user('clean up'), ask({ status: 'allowed' })])).state, 'answered')
 })
 
-test('a running turn is Working with its steps; errors and stops show', () => {
+test('a running turn is Working with its step; sent-but-not-started is Waiting; errors and stops show', () => {
   const tool = { id: 't1', kind: 'tool', callId: 'c', name: 'web_search', status: 'running', args: { query: 'x' } }
-  const t = taskOf(chat([user('find'), tool], { status: 'thinking', activity: 'Searching' }), 0, (n) => `did ${n}`)
+  const t = taskOf(chat([user('find'), tool], { status: 'thinking', activity: 'Searching' }))
   assert.equal(t.state, 'working')
-  assert.deepEqual(t.steps, [{ text: 'did web_search', status: 'running' }])
-  assert.equal(t.activity, 'Searching')
-  const todos = taskOf(chat([user('go')], { status: 'streaming', todos: [{ text: 'a', status: 'completed' }, { text: 'b', status: 'in_progress' }, { text: 'c', status: 'pending' }] }))
-  assert.deepEqual(todos.steps.map((s) => s.status), ['done', 'running', 'pending'])
+  assert.equal(taskStatusText(t), 'Searching')
+  assert.equal(t.turn.length, 2)
+  assert.equal(taskOf(chat([user('go')], { status: 'sending' })).state, 'waiting')
   assert.equal(taskOf(chat([user('go'), { id: 'e', kind: 'error', text: 'HTTP 429' }])).state, 'failed')
   assert.equal(taskOf(chat([user('go'), bot('partial', { stopped: true })])).state, 'stopped')
+})
+
+test('archiving keeps working tasks where they are; a new request is not archived', () => {
+  const t = taskOf(chat([user('a', 1), bot('x')]))
+  assert.equal(taskSection('working', true), 'working')
+  const later = taskOf(chat([user('a', 1), bot('x'), user('b', 2)], { status: 'thinking' }))
+  assert.notEqual(later.key, t.key)
 })
 
 test('a teammate request counts as the task', () => {
@@ -47,19 +56,45 @@ test('a teammate request counts as the task', () => {
   assert.equal(t.from, 'dana')
 })
 
-test('sections come in order, newest first, and the badge counts Needs you', () => {
-  const a = { ...taskOf(chat([user('a', 1), bot('x')])), profile: 'a' }
-  const b = { ...taskOf(chat([user('b', 3), ask()])), profile: 'b' }
-  const c = { ...taskOf(chat([user('c', 2)], { status: 'thinking' })), profile: 'c' }
-  const d = { ...taskOf(chat([user('d', 4), bot('y')])), profile: 'd' }
-  const groups = groupTasks([a, b, c, d])
-  assert.deepEqual(groups.map((g) => g.section), ['needs', 'working', 'done'])
-  assert.deepEqual(groups[2].tasks.map((t) => t.profile), ['d', 'a'])
-  assert.equal(needsYouCount([a, b, c, d]), 1)
+test('groups come in order, newest first; the badge counts only what waits for you', () => {
+  const a = { ...taskOf(chat([user('a', 1), bot('x')])), profile: 'a', key: 'a' }
+  const b = { ...taskOf(chat([user('b', 3), ask()])), profile: 'b', key: 'b' }
+  const c = { ...taskOf(chat([user('c', 2)], { status: 'thinking' })), profile: 'c', key: 'c' }
+  const d = { ...taskOf(chat([user('d', 4), bot('y')])), profile: 'd', key: 'd' }
+  const e = { ...taskOf(chat([user('e', 5)], { status: 'sending' })), profile: 'e', key: 'e' }
+  const groups = groupTasks([a, b, c, d, e], new Set(['a']))
+  assert.deepEqual(groups.map((g) => g.section), ['needs', 'working', 'waiting', 'archived'])
+  assert.deepEqual(groups[0].tasks.map((t) => t.profile), ['d', 'b'])
+  assert.deepEqual(groups[3].tasks.map((t) => t.profile), ['a'])
+  assert.equal(needsYouCount([a, b, c, d, e]), 1)
+})
+
+test('number keys pick lettered answers', () => {
+  assert.equal(choiceAt({ choices: ['x', 'y'] }, 2), 'y')
+  assert.equal(choiceAt({ choices: ['x'] }, 0), undefined)
+  assert.equal(choiceAt({ choices: ['x'] }, 3), undefined)
+  assert.equal(choiceLetter(0), 'A')
+  assert.equal(choiceLetter(3), 'D')
+})
+
+test('a step a denied approval stopped shows as failed', () => {
+  const tool = { id: 't1', kind: 'tool', callId: 'c', name: 'terminal', status: 'done' }
+  const out = markDeniedSteps([user('rm'), tool, ask({ status: 'denied' }), bot('ok')])
+  assert.equal(out[1].status, 'error')
+  const allowed = [user('rm'), tool, ask({ status: 'allowed' })]
+  assert.equal(markDeniedSteps(allowed), allowed)
 })
 
 test('the title is one short line', () => {
   assert.equal(taskTitle({ request: 'one\n two', answer: '' }), 'one two')
   assert.equal(taskTitle({ request: 'x'.repeat(200), answer: '' }, 10).length, 10)
   assert.equal(taskTitle({ request: '', answer: '' }), 'Waiting for your OK')
+})
+
+test('answers are worded for what waits: a permission, or an action like sending an email', async () => {
+  const { actionChoices, permissionLabel } = await import('../src/lib/tasks.ts')
+  assert.equal(permissionLabel('once'), 'Allow once')
+  assert.equal(permissionLabel('always'), 'Always allow')
+  assert.deepEqual(actionChoices('send').map((c) => c.label), ['Send it', "Don't send"])
+  assert.deepEqual(actionChoices('other').map((c) => c.choice), ['once', 'deny'])
 })

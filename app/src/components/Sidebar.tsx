@@ -308,7 +308,7 @@ export function Sidebar() {
         </button>
         {phone && <UsageMeter />}
         <div className="sidebar-actions no-drag">
-          <button className="icon-btn" onClick={() => set({ page: 'canvas' })} aria-label="Canvas" title="Canvas">
+          <button className="icon-btn sidebar-canvas" onClick={() => set({ page: 'canvas' })} aria-label="Canvas" title="Canvas">
             <Network size={17} strokeWidth={2.2} />
           </button>
           <button className="icon-btn desktop-search" onClick={() => set({ searchOpen: true })} aria-label="Search">

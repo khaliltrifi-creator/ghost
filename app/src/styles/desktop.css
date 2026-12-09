@@ -262,3 +262,9 @@ html.tauri.mac, html.tauri.mac body { background: transparent; }
 .update-spinner { color: var(--text-3); flex: none; }
 .update-settings .pill-btn { cursor: pointer; }
 .update-settings .pill-btn:disabled { cursor: default; }
+/* Mac app with the page column: the window buttons sit above the column, so the column starts lower and the
+   sidebar's first row needs less room on the left. */
+@media (min-width: 721px) {
+  .tauri.mac .page-rail { padding-top: 52px; background: color-mix(in srgb, var(--bg-sidebar) 38%, transparent); }
+  .tauri.mac .sidebar-top { padding-left: 28px; }
+}

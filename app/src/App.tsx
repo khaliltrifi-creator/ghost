@@ -4,6 +4,7 @@ import { openWhenListed, useGroove } from './lib/store'
 import { menuOwnsKey, startMacShell } from './lib/macShell'
 import { installServiceWorker, syncNotificationIcons } from './lib/notifications'
 import { Sidebar } from './components/Sidebar'
+import { PageRail } from './components/PageRail'
 import { ApprovalTray } from './components/ApprovalTray'
 import { ChatView } from './components/ChatView'
 import { InfoPanel } from './components/InfoPanel'
@@ -26,6 +27,7 @@ import { downloadFile, nameFromUrl } from './lib/files'
 import { isOpenPicker } from './lib/focusRing'
 
 const WorkflowCanvas = lazy(() => import('./components/WorkflowCanvas'))
+const WorkflowsPage = lazy(() => import('./components/workflows/WorkflowsPage'))
 
 function PairScreen({ rejected }: { rejected: boolean }) {
   const [value, setValue] = useState('')
@@ -440,6 +442,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <div className={`app view-${mobileView}${stagePage !== 'chat' ? ' on-page' : ''}${searchOpen ? ' search-open' : ''}`}>
         <div ref={surfaces} className="app-surfaces" inert={searchOpen || settingsSheet || connectorsCard || newBotOpen}>
+        {!phone && <PageRail />}
         <Sidebar />
         <div className="stage">
           {stagePage === 'chat' ? (
@@ -466,6 +469,8 @@ export function App() {
                   )}
                 </AnimatePresence>
               </div>
+            ) : stagePage === 'workflows' ? (
+              <Suspense fallback={<div role="status" className="empty-note">Opening Workflows…</div>}><WorkflowsPage /></Suspense>
             ) : stagePage === 'canvas' ? (
               <Suspense fallback={<div role="status" className="empty-note">Opening Canvas…</div>}><WorkflowCanvas /></Suspense>
             ) : stagePage === 'skills' ? (

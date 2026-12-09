@@ -4816,3 +4816,65 @@ button.card-face:hover { transform: translateY(-2px); }
 /* Split usage ring: each half takes its own window's colour (5-hour on top, weekly below). */
 .usage-meter-half.tone-high { color: var(--warn); }
 .usage-meter-half.tone-full { color: var(--danger); }
+
+/* Page column at the window's left edge (PageRail.tsx, Owner 9 Dec 2026): Bots, Workflows, Canvas, Skills and
+   Plugins, with the split usage circle and Settings at the bottom. Wide windows only; the phone layout keeps Home. */
+.page-rail { display: none; }
+@media (min-width: 721px) {
+  .page-rail {
+    width: var(--rail-w, 56px);
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0 12px;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--line);
+  }
+  .rail-items, .rail-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .rail-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: var(--r-md);
+    color: var(--text-3);
+    transition: background var(--t-fast), color var(--t-fast);
+  }
+  .rail-btn:hover, .rail-btn:focus-visible { background: var(--surface-hover); color: var(--text); }
+  .rail-btn[aria-current='page'] { background: var(--surface); color: var(--text); }
+  .rail-tip {
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    z-index: 50;
+    padding: 5px 9px;
+    border: 1px solid var(--popover-border);
+    border-radius: var(--r-md);
+    background: var(--popover);
+    box-shadow: var(--shadow-pop);
+    color: var(--text);
+    font-size: 12px;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-4px, -50%);
+    transition: opacity var(--t-fast), transform var(--t-fast), visibility 0s linear var(--t-fast);
+    pointer-events: none;
+  }
+  .rail-btn:hover .rail-tip, .rail-btn:focus-visible .rail-tip {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(0, -50%);
+    transition: opacity var(--t-fast), transform var(--t-fast);
+  }
+  /* The circle alone (no pill) in the column; its details open to the right. */
+  .rail-usage .usage-meter { width: 38px; height: 38px; padding: 0; margin: 0; justify-content: center; background: none; }
+  .rail-usage .usage-meter:hover { background: var(--surface-hover); }
+  .rail-usage .usage-meter-ring { width: 24px; height: 24px; }
+  .rail-usage .usage-meter-pop { top: auto; bottom: 0; left: calc(100% + 10px); transform: translateX(-4px); }
+  /* What moved into the column leaves the sidebar. */
+  .sidebar .sidebar-canvas, .sidebar .apps-wrap, .sidebar .sidebar-usage { display: none; }
+}

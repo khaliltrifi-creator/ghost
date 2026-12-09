@@ -1,0 +1,78 @@
+/* Tasks page (components/TasksPage.tsx, KHA-71): the task list in sections and the open task beside it. */
+.tasks-page { flex: 1; min-width: 0; height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(260px, 340px) 1fr; background: var(--bg); }
+.tasks-list { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.tasks-head { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 12px 0 18px; border-bottom: 1px solid var(--line); flex: none; }
+.tasks-head h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+.tasks-head .icon-btn { margin-left: auto; }
+.tasks-waiting { padding: 2px 8px; border-radius: var(--r-full); background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); font-size: 12px; }
+.tasks-scroll { flex: 1; min-height: 0; overflow: auto; padding: 6px 8px 20px; }
+.tasks-section { margin-top: 10px; }
+.tasks-section-title { padding: 4px 10px 6px; color: var(--text-3); font-size: 12px; font-weight: 550; }
+.tasks-section-title span { margin-left: 4px; color: var(--text-4); font-variant-numeric: tabular-nums; }
+
+.task-row { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 10px; border-radius: var(--r-lg); text-align: start; color: var(--text);
+  transition: background var(--t-fast); }
+.task-row:hover { background: var(--row-hover); }
+.task-row.open { background: var(--row-active); }
+.task-avatar-missing { width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); flex: none; }
+.task-row-text { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.task-row-top { display: flex; align-items: baseline; gap: 8px; }
+.task-row-top b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-row-top small { margin-left: auto; color: var(--text-4); font-size: 11px; white-space: nowrap; }
+.task-row-title { color: var(--text-2); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.task-chip { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--text-3); font-size: 12px; }
+.task-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-4); flex: none; }
+.task-chip.state-approval, .task-chip.state-question { color: var(--warn); }
+.task-chip.state-approval .task-dot, .task-chip.state-question .task-dot { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+.task-chip.state-working .task-dot { background: var(--action-blue, #4a90e2); animation: task-pulse 1.4s ease-in-out infinite; }
+.task-chip.state-answered .task-dot { background: var(--success); }
+.task-chip.state-failed { color: var(--danger); }
+.task-chip.state-failed .task-dot { background: var(--danger); }
+@keyframes task-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .task-chip.state-working .task-dot { animation: none; } }
+
+.task-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.task-panel.empty { align-items: center; justify-content: center; }
+.task-panel-head { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--line); flex: none; }
+.task-panel-who { display: grid; gap: 1px; min-width: 0; }
+.task-panel-who b { font-size: 14px; color: var(--text); }
+.task-panel-actions { display: flex; gap: 8px; margin-left: auto; }
+.task-panel-body { flex: 1; min-height: 0; overflow: auto; padding: 18px 24px 24px; display: flex; flex-direction: column; gap: 20px; }
+.task-panel-body > * { width: 100%; max-width: 760px; margin-inline: auto; }
+.task-block { display: grid; gap: 8px; }
+.task-label { color: var(--text-3); font-size: 12px; font-weight: 550; }
+.task-request { padding: 10px 14px; border-radius: var(--r-lg); background: var(--surface); color: var(--text); white-space: pre-wrap; line-height: 21px; }
+.task-asks { display: grid; gap: 10px; }
+.task-asks .ask-card { max-width: none; }
+.task-asks .approval-card { backdrop-filter: none; box-shadow: none; background: var(--surface); }
+.task-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.task-step { display: flex; gap: 9px; align-items: flex-start; padding: 5px 2px; color: var(--text-2); font-size: 13px; line-height: 18px; }
+.task-step svg { margin-top: 2px; flex: none; color: var(--text-4); }
+.task-step.done svg { color: var(--success); }
+.task-step.running { color: var(--text); }
+.task-step.error, .task-step.error svg { color: var(--danger); }
+.task-activity { color: var(--text-3); font-size: 13px; }
+.task-answer { color: var(--text); line-height: var(--lh-chat); }
+.task-error { display: flex; gap: 8px; align-items: flex-start; color: var(--danger); font-size: 13px; }
+
+.task-reply { display: flex; gap: 8px; align-items: flex-end; margin: 0 auto 14px; width: calc(100% - 32px); max-width: 760px; padding: 8px 8px 8px 14px;
+  border: 1px solid var(--composer-border); border-radius: 22px; background: var(--surface); flex: none; }
+.task-reply textarea, .task-new textarea { flex: 1; min-height: 22px; max-height: 160px; resize: none; border: 0; background: none; color: var(--text); font: 14px/22px var(--font); outline: none; }
+.task-send { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--text); color: var(--bg); flex: none; }
+.task-send:disabled { opacity: .35; }
+
+.task-new { display: grid; gap: 8px; margin: 10px; padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); }
+.task-new textarea { min-height: 66px; }
+.task-new-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.task-new-foot select { flex: 1 0 100%; min-width: 0; }
+.task-new-foot .pill-btn { white-space: nowrap; }
+
+/* Side column: the Tasks button's waiting count, and the owner's letter in place of the Settings gear (KHA-72). */
+.rail-badge { position: absolute; top: 2px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn);
+  color: #1a1a1a; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.rail-me { padding: 0; }
+.rail-me .me-badge { width: 30px; height: 30px; font-size: 13px; font-weight: 600; transition: box-shadow var(--t-fast); }
+.rail-me[aria-current='page'] .me-badge, .rail-me:hover .me-badge { box-shadow: 0 0 0 2px var(--line-strong); }
+/* The sidebar's "You" row left with KHA-72; on a wide window nothing else is in its foot. */
+@media (min-width: 721px) { .sidebar-foot { display: none; } }

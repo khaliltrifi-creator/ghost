@@ -31,7 +31,9 @@ export function ApprovalTray() {
   const all = useApprovals((s) => s.list)
   const inChat = useGroove(chatOnScreen)
   const hidden = useApprovals((s) => s.hidden)
-  const list = all.filter((a) => a.profile !== inChat && !hidden[a.id])
+  // The Tasks page shows every waiting OK in its own panel, so nothing floats over it (KHA-71).
+  const onTasks = useGroove((s) => s.page === 'tasks')
+  const list = onTasks ? [] : all.filter((a) => a.profile !== inChat && !hidden[a.id])
   const reduce = useReducedMotion()
   const shown = list.slice(0, SHOWN)
   return (
@@ -68,7 +70,7 @@ export function ChatApprovals({ profile }: { profile: string }) {
   )
 }
 
-function ApprovalCardView({ item, floating = false }: { item: PendingApproval; floating?: boolean }) {
+export function ApprovalCardView({ item, floating = false }: { item: PendingApproval; floating?: boolean }) {
   const bot = useGroove((s) => s.bots.find((b) => b.profile === item.profile))
   const busy = useApprovals((s) => s.busy[item.id])
   const decide = useApprovals((s) => s.decide)

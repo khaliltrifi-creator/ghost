@@ -11,6 +11,7 @@ import { InfoPanel } from './components/InfoPanel'
 import { Dialog, NewBotDialog } from './components/NewBotDialog'
 import { SettingsModal, SettingsPage, SkillsPage } from './components/Pages'
 import { ConnectorsModal, ConnectorsPage } from './components/ConnectorsPage'
+import { TasksPage } from './components/TasksPage'
 import { SearchPalette } from './components/SearchPalette'
 import { PageViewer } from './components/FileCard'
 import { hub, isTauri, computerWord } from './lib/hub'
@@ -469,6 +470,8 @@ export function App() {
                   )}
                 </AnimatePresence>
               </div>
+            ) : stagePage === 'tasks' ? (
+              <TasksPage key="tasks" />
             ) : stagePage === 'workflows' ? (
               <Suspense fallback={<div role="status" className="empty-note">Opening Workflows…</div>}><WorkflowsPage /></Suspense>
             ) : stagePage === 'canvas' ? (

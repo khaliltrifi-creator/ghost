@@ -17,7 +17,7 @@ import type {
 
 export type Panel = 'activity' | 'library' | 'abilities'
 export type PhoneDetail = 'home' | 'library' | 'routines' | 'abilities'
-export type Page = 'chat' | 'workflows' | 'canvas' | 'skills' | 'connectors' | 'settings'
+export type Page = 'chat' | 'tasks' | 'workflows' | 'canvas' | 'skills' | 'connectors' | 'settings'
 type SendOptions = { tier?: 'fast' | 'deep'; attachments?: Attachment[] }
 type QueuedMessage = { text: string; opts: SendOptions; item?: Item }
 const queuedMessages = new Map<string, QueuedMessage[]>()

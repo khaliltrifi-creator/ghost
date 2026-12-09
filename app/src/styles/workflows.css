@@ -138,3 +138,5 @@
 .wf-chip-file { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px; border-radius: 6px;
   background: var(--surface-2); color: var(--text-2); font-size: 11.5px; text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 a.wf-chip-file:hover { color: var(--text); background: var(--surface-2-hover); }
+.kind-image { --wf-c: #f08a5d; }
+.kind-video { --wf-c: #e25d8f; }

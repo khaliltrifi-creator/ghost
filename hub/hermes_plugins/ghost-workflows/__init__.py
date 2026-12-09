@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-KINDS = ("trigger", "prompt", "asset", "agent", "llm", "condition", "approval", "output", "note")
+KINDS = ("trigger", "prompt", "asset", "image", "video", "agent", "llm", "condition", "approval", "output", "note")
 COL_W, ROW_H = 350, 230
 TIMEOUT = 30
 
@@ -21,6 +21,9 @@ STEP_HELP = (
     "prompt {text}: fixed text for the next step; "
     "asset {items: one per line, a full file or folder path on this computer or an https link; note: what they are for}: "
     "pictures, videos, files, folders or links handed to the next step (Owner can also add files from the app); "
+    "image {prompt, provider: e.g. 'openai-codex' (ChatGPT sign-in) or 'openrouter', aspect: '1:1'|'16:9'|'9:16'}: "
+    "a picture from an image model, starting from any pictures the step before passed on; "
+    "video {prompt, provider: e.g. 'openrouter', aspect: '16:9', duration: seconds}: a short clip, a picture before it is the first frame; "
     "agent {bot: profile name of a bot, task}: that bot does the task with its tools; "
     "llm {prompt}: one model answer with no tools; "
     "condition {rule}: a yes/no question, its links carry branch 'yes' or 'no'; "

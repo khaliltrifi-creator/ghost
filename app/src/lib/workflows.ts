@@ -5,7 +5,7 @@
  * the step catalog, the templates and the board's geometry. No React in here.
  */
 
-export type NodeKind = 'trigger' | 'prompt' | 'asset' | 'agent' | 'llm' | 'condition' | 'approval' | 'output' | 'note'
+export type NodeKind = 'trigger' | 'prompt' | 'asset' | 'image' | 'video' | 'agent' | 'llm' | 'condition' | 'approval' | 'output' | 'note'
 export type Branch = 'yes' | 'no'
 
 export interface WfNode { id: string; kind: NodeKind; x: number; y: number; fields: Record<string, string> }
@@ -35,6 +35,10 @@ export const KINDS: readonly KindInfo[] = [
   { kind: 'prompt', label: 'Prompt', group: 'Inputs', hint: 'Fixed text passed to the next step', fields: { text: '' }, ins: true, outs: true },
   { kind: 'asset', label: 'Attachments', group: 'Inputs', hint: 'Pictures, videos, files, folders or links for the next step',
     fields: { items: '', note: '' }, ins: true, outs: true },
+  { kind: 'image', label: 'Image', group: 'Steps', hint: 'A picture from an image model; pictures before it are its start',
+    fields: { provider: '', model: '', prompt: '', aspect: '1:1' }, ins: true, outs: true },
+  { kind: 'video', label: 'Video', group: 'Steps', hint: 'A short clip from a video model; a picture before it is the first frame',
+    fields: { provider: '', model: '', prompt: '', aspect: '16:9', duration: '5' }, ins: true, outs: true },
   { kind: 'agent', label: 'Agent', group: 'Steps', hint: 'One of your bots does a task with its tools',
     fields: { bot: '', task: '{{input}}' }, ins: true, outs: true },
   { kind: 'llm', label: 'LLM', group: 'Steps', hint: 'One model answer, no tools', fields: { prompt: 'Summarize this in 5 lines.' }, ins: true, outs: true },

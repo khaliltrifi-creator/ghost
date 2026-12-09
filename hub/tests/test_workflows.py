@@ -236,3 +236,33 @@ def test_output_never_copies_a_whole_home_folder(tmp_path):
     from groove_hub import workflows
     assert workflows.files_in(f"{Path.home()}  (folder)") == []
     assert workflows.files_in("/\n/Users") == []
+
+
+def test_image_step_starts_from_the_pictures_it_gets(tmp_path):
+    from groove_hub import workflows
+    pic = tmp_path / "dog.jpg"
+    pic.write_bytes(b"x")
+    made = tmp_path / "out.png"
+    made.write_bytes(b"y")
+    seen = {}
+
+    async def media(kind, fields, prompt, pictures):
+        seen.update(kind=kind, prompt=prompt, pictures=pictures, provider=fields.get("provider"))
+        return str(made)
+
+    async def nothing(*a):
+        return None
+
+    async def attach(items):
+        return [workflows.resolve(i) for i in items]
+
+    deps = engine.Deps(ask_bot=nothing, think=nothing, notify=nothing, changed=lambda r: None, attach=attach,
+                       files_in=workflows.files_in, make_media=media)
+    wf = {"id": "w", "name": "m", "nodes": [
+        {"id": "a", "kind": "asset", "x": 0, "y": 0, "fields": {"items": str(pic), "note": "my dog"}},
+        {"id": "i", "kind": "image", "x": 1, "y": 0, "fields": {"provider": "openai-codex", "prompt": "Make {{input}} a cartoon"}}],
+        "edges": [{"from": "a", "to": "i"}]}
+    run = asyncio.run(engine.Runner(deps).run(engine.clean(wf)))
+    assert run["state"] == "done", run
+    assert seen == {"kind": "image", "prompt": "Make my dog a cartoon", "pictures": [str(pic)], "provider": "openai-codex"}
+    assert run["steps"]["i"]["output"] == str(made) and run["steps"]["i"]["files"][0]["type"] == "image"

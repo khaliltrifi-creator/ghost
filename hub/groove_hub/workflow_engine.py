@@ -6,6 +6,8 @@ job, and passes its own answer on:
 * trigger: starts the run (by hand or on a schedule); its answer is the run's payload, if any
 * prompt: fixed text
 * asset: files, pictures, videos, folders and links Owner attached; the next step gets each one on its own line
+* image / video: a picture or a clip from one of the image or video models Hermes can reach; pictures in the input
+  (from an attachments step or a bot) are its starting point
 * agent: a task for one bot, which works on it in its own chat like a task from a teammate
 * llm: one model answer with no tools (Hermes' tool-free inference)
 * condition: a yes/no question about the input; only the edges marked with the answer carry on
@@ -26,7 +28,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
-KINDS = ("trigger", "prompt", "asset", "agent", "llm", "condition", "approval", "output", "note")
+KINDS = ("trigger", "prompt", "asset", "image", "video", "agent", "llm", "condition", "approval", "output", "note")
 NOT_RUN = {"note"}
 MAX_NODES = 120
 MAX_EDGES = 300
@@ -48,6 +50,8 @@ class Deps:
     attach: Callable[[list[str]], Awaitable[list[dict]]] | None = None
     # The files a text names on lines of their own (how bots hand files over), as the same records.
     files_in: Callable[[str], list[dict]] | None = None
+    # Image and video steps: (kind, fields, prompt, source pictures) -> the saved file's path.
+    make_media: Callable[[str, dict, str, list[str]], Awaitable[str]] | None = None
 
 
 def _id() -> str:
@@ -226,6 +230,8 @@ class Runner:
             step["output"] = f.get("text", "")
         elif kind == "asset":
             await self._asset(f, step)
+        elif kind in ("image", "video"):
+            await self._media(kind, f, step, text)
         elif kind == "agent":
             if not f.get("bot"):
                 raise ValueError("Pick a bot for this step.")
@@ -274,6 +280,23 @@ class Runner:
         lines = [f"{a['ref']}  (folder)" if a["type"] == "folder" else a["ref"] for a in found]
         note = str(f.get("note") or "").strip()
         step["output"] = (note + "\n\n" if note else "") + "Attached:\n" + "\n".join(lines)
+
+    async def _media(self, kind: str, f: dict, step: dict, text: str) -> None:
+        if not self.deps.make_media:
+            raise ValueError("Image and video steps aren't available here.")
+        found = self.deps.files_in(text) if self.deps.files_in else []
+        pictures = [a["ref"] for a in found if a["type"] == "image"][:4]
+        named = {a["ref"] for a in found}
+        words = "\n".join(l for l in text.splitlines() if l.strip() and l.strip() not in named
+                          and not l.strip().startswith("Attached:")).strip()
+        template = str(f.get("prompt") or "").strip()
+        prompt = template.replace(INPUT_MARK, words) if INPUT_MARK in template else (template or words)
+        if not prompt.strip():
+            raise ValueError("Write what to make.")
+        path = await self.deps.make_media(kind, f, prompt, pictures)
+        made = self.deps.files_in(path) if self.deps.files_in else []
+        step["files"] = made or [{"ref": path, "name": path.rsplit("/", 1)[-1], "type": kind}]
+        step["output"] = path
 
     async def _output(self, run: dict, f: dict, step: dict, text: str) -> None:
         files = self.deps.files_in(text) if self.deps.files_in else []

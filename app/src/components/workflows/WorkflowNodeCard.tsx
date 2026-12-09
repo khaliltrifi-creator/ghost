@@ -1,11 +1,12 @@
 /** One step on the workflow board: its fields, its ports, Run step, and what the last run did there. */
 import { memo, type PointerEvent as ReactPointerEvent } from 'react'
-import { Bot, Check, Paperclip, CircleHelp, FileText, GitFork, Loader2, MessageSquareText, Play, Send, Sparkles, StickyNote, X, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Check, Clapperboard, ImageIcon, Paperclip, CircleHelp, FileText, GitFork, Loader2, MessageSquareText, Play, Send, Sparkles, StickyNote, X, Zap, type LucideIcon } from 'lucide-react'
 import { AttachmentFields, FilePreviews } from './AttachmentFields'
+import { MediaFields } from './MediaFields'
 import { DAYS, kindInfo, NODE_W, triggerWords, type Branch, type NodeKind, type RunStep, type WfNode } from '../../lib/workflows'
 
 const ICONS: Record<NodeKind, LucideIcon> = {
-  trigger: Zap, prompt: MessageSquareText, asset: Paperclip, agent: Bot, llm: Sparkles, condition: GitFork, approval: CircleHelp,
+  trigger: Zap, prompt: MessageSquareText, asset: Paperclip, image: ImageIcon, video: Clapperboard, agent: Bot, llm: Sparkles, condition: GitFork, approval: CircleHelp,
   output: Send, note: StickyNote,
 }
 
@@ -68,6 +69,7 @@ function Fields(props: CardProps) {
     case 'prompt': case 'note': return <Text node={node} name="text" onField={onField} rows={node.kind === 'note' ? 4 : 3}
       placeholder={node.kind === 'note' ? 'A note for yourself' : 'Text for the next step'} />
     case 'asset': return <AttachmentFields node={node} onField={onField} />
+    case 'image': case 'video': return <MediaFields node={node} onField={onField} />
     case 'agent': return <>
       <Field label="Bot"><Select node={node} name="bot" onField={onField} options={[['', 'Pick a bot'], ...bots.map((b): [string, string] => [b.profile, b.name])]} /></Field>
       <Text node={node} name="task" onField={onField} placeholder="The task. {{input}} is what the step before passes on." />
@@ -102,7 +104,7 @@ function StepResult({ node, step, onAnswer }: { node: WfNode; step: RunStep; onA
       {step.error && <p className="wf-error">{step.error}</p>}
       {step.file && <p className="wf-file" title={step.file}><FileText size={12} /> Saved in {step.file.split(/[\\/]/).pop()}</p>}
       {step.files && step.files.length > 0 && <FilePreviews files={step.files} />}
-      {step.output && step.state === 'done' && node.kind !== 'trigger' && node.kind !== 'asset' && <p className="wf-output">{step.output}</p>}
+      {step.output && step.state === 'done' && node.kind !== 'trigger' && node.kind !== 'asset' && node.kind !== 'image' && node.kind !== 'video' && <p className="wf-output">{step.output}</p>}
     </div>
   )
 }

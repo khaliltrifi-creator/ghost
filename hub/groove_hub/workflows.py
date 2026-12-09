@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 from . import workflow_schedule
-from .config import STATE_DIR
+from .config import HERMES_HOME, STATE_DIR
 from .workflow_engine import Deps, Runner, clean
 
 log = logging.getLogger("groove.workflows")
@@ -206,6 +206,40 @@ async def save_file(name: str, text: str, files: list[str] | None = None) -> str
     return await asyncio.to_thread(_write_out, name, text, files or [])
 
 
+MEDIA_WORKER = Path(__file__).with_name("media_worker.py")
+MEDIA_DIR = OUT_DIR / "Media"
+MEDIA_TIMEOUT = {"image": 300, "video": 900}
+
+
+async def media_worker(request: dict, timeout: float) -> dict:
+    """Runs media_worker.py with Hermes' own Python, so the hub never imports Hermes' providers itself."""
+    from .abilities import PYTHON
+    import os
+    proc = await asyncio.create_subprocess_exec(
+        str(PYTHON), "-I", str(MEDIA_WORKER), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL, env={**os.environ, "HERMES_HOME": str(HERMES_HOME)}, cwd=str(HERMES_HOME))
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(json.dumps(request).encode()), timeout)
+    except asyncio.TimeoutError:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        raise TimeoutError("The model took too long.") from None
+    lines = [l for l in out.decode("utf-8", "replace").splitlines() if l.strip().startswith("{")]
+    if not lines:
+        raise RuntimeError("The image and video helper gave no answer.")
+    return json.loads(lines[-1])
+
+
+async def make_media(kind: str, fields: dict, prompt: str, pictures: list[str]) -> str:
+    req = {"action": "make", "kind": kind, "provider": fields.get("provider") or "", "model": fields.get("model") or "",
+           "prompt": prompt, "sources": pictures, "aspect": fields.get("aspect") or "", "duration": fields.get("duration") or "",
+           "out": str(MEDIA_DIR)}
+    res = await media_worker(req, MEDIA_TIMEOUT[kind])
+    if res.get("error"):
+        raise RuntimeError(res["error"])
+    return str(res["path"])
+
+
 def _envelope(task: str) -> str:
     return (f"Message from \N{GEAR} Workflow (@workflow): {task.strip()}\n\n[Ghost Bot workflow: this is one step of "
             "a workflow Owner set up. Do it, then reply once with the result. Your reply goes on to the workflow's next "
@@ -242,7 +276,8 @@ class Workflows:
     def __init__(self, send: Callable[[dict], Awaitable[None]], notify: Callable[[str, str], Awaitable[None]]) -> None:
         self._send = send
         self.runner = Runner(Deps(ask_bot=ask_bot, think=think, notify=notify, changed=self._changed,
-                                  save_file=save_file, attach=attach, files_in=files_in))
+                                  save_file=save_file, attach=attach, files_in=files_in,
+                                  make_media=make_media))
         self.live: dict[str, dict] = {}
         self._task: asyncio.Task | None = None
 

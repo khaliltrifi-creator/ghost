@@ -701,7 +701,7 @@ GROOVE_TOOLS = {"browser", "terminal", "computer_use", "cronjob", "memory", "ses
 COMPOSIO_CONFIG = {"url": "https://connect.composio.dev/mcp", "auth": "oauth"}
 NOTES_START = "<!-- groove:notes -->"
 NOTES_END = "<!-- /groove:notes -->"
-NOTES_VERSION = 61
+NOTES_VERSION = 62
 LEGACY_NOTES = re.compile(r"^## Ghost Bot operating notes\s*$.*?(?=^## |\Z)", re.S | re.M)
 MANAGED_NOTES = re.compile(re.escape(NOTES_START) + r".*?" + re.escape(NOTES_END) + r"\n?", re.S)
 
@@ -771,7 +771,7 @@ EXAMPLE_PHOTO = r"C:\path\to\sony.jpg" if os.name == "nt" else "/Users/you/Pictu
 # Only the main bot has the workflow tools for now (KHA-67, Owner 9 Dec 2026: "add that to dana white").
 WORKFLOW_NOTES = """### Workflows
 - When Owner asks for a workflow, an automation or "every day / every Monday, do X", build it as a Ghost Bot workflow with the `workflow_save` tool (find it with tool_search "workflow"), not a cron job. He sees it and edits it on the Workflows page of the app.
-- A workflow is steps joined by arrows: one trigger first (by hand, or a schedule), then prompt, asset (pictures, videos, files, folders or links for the next step), agent (one of his bots does a task with its tools), llm (one model answer), condition (yes or no branch), approval (waits for his OK) and output (a notification, or a folder with the result and every file made).
+- A workflow is steps joined by arrows: one trigger first (by hand, or a schedule), then prompt, asset (pictures, videos, files, folders or links for the next step), image and video (a picture or a clip from an image or video model), agent (one of his bots does a task with its tools), llm (one model answer), condition (yes or no branch), approval (waits for his OK) and output (a notification, or a folder with the result and every file made).
 - Use several agent steps for teamwork: each picks its own bot, and each passes its answer (and any file paths) to the next.
 - New workflows start paused. After saving, tell him its name, what it does in one line, and that he can open it in Workflows and switch it On. Offer to run it once now with `workflow_run`.
 - To change one, read it with `workflow_get` and save it again with its id. Use `workflow_list` to find his workflows.
@@ -5354,6 +5354,19 @@ async def workflows_save(request: Request) -> Response:
 
 
 @guard
+async def workflows_media_models(request: Request) -> Response:
+    """The image and video models Hermes can reach, for the Image and Video steps' pickers (cached 10 minutes)."""
+    try:
+        data = await workflow_store.media_worker({"action": "list"}, 120) if not _cache.get("wf-media") or \
+            time.time() - _cache["wf-media"][0] > 600 else _cache["wf-media"][1]
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"error": f"Couldn't read the image and video models: {exc}"}, status_code=502)
+    if "error" not in data:
+        _cache["wf-media"] = (time.time(), data)
+    return JSONResponse(data)
+
+
+@guard
 async def workflows_delete(request: Request) -> Response:
     gone = await asyncio.to_thread(workflow_store.delete, str((await request.json()).get("id") or ""))
     return JSONResponse({"ok": gone})
@@ -6155,6 +6168,7 @@ def create_app() -> Starlette:
             Route("/api/workflows", workflows_list),
             Route("/api/workflows/save", workflows_save, methods=["POST"]),
             Route("/api/workflows/delete", workflows_delete, methods=["POST"]),
+            Route("/api/workflows/media-models", workflows_media_models),
             Route("/api/workflows/run", workflows_run, methods=["POST"]),
             Route("/api/workflows/answer", workflows_answer, methods=["POST"]),
             Route("/api/workflows/stop", workflows_stop, methods=["POST"]),

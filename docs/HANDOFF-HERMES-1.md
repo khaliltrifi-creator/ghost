@@ -3,7 +3,8 @@
 This is the running handoff for the Hermes 1.0 test copy and the redesign built on it. Read it first if you pick
 the work up from another account or machine. Update it with every change (Linear KHA-73).
 
-Last updated: 9 Dec 2026 (KHA-78; phone work KHA-79 and KHA-81 in progress on branch `hermes-1.0-phone`).
+Last updated: 9 Dec 2026 (KHA-79 and KHA-81, phone, on local branch `hermes-1.0-phone`; tested in the iPhone
+simulator only).
 
 ## What this is
 
@@ -47,6 +48,8 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
 
 | Issue | Change | Main files |
 |---|---|---|
+| KHA-81 | **Native Paste on the phone.** The "Paste copied file" chip is gone. One tap on the empty message box shows iOS's own menu (Paste next to AutoFill) at the cursor (`Composer.tsx offerPaste`, `ghost-paste showPasteMenu`, a `UIEditMenuInteraction`). Paste attaches any copied file: PDF, audio, Office, CSV, Markdown and other text files, archives (`GhostPasteHook.isFileType`: Apple's own declared types such as `com.apple.m4a-audio` count; its private clipboard markers don't). Copied text still pastes as text. Native: needs a new build. | `mobile/modules/ghost-paste/ios/GhostPasteModule.swift`, `mobile/src/components/Composer.tsx` |
+| KHA-79 | **Phone Threads page.** The app opens on Threads (Needs you / Working / Waiting / Archived, like the PC) with a start box and bot picker at the bottom. The dock is Threads, Bots, Canvas; the main bot's chat opens from Bots. A thread (`profile~id`) opens over the pages with its title in the header, sends on its own Hermes session and is renamed after the first message. Long-press a thread: Archive, Delete. The left-to-right swipe to bot search is gone. | `mobile/src/lib/threads.ts`, `components/ThreadsPage.tsx`, `lib/store.ts`, `app/index.tsx`, `components/TabBar.tsx`, `app/chat/[profile].tsx` |
 | KHA-78 | **Tasks is called Threads.** The side column, sidebar and page say Threads; an empty thread is named "New thread" (was "New task") until its first message renames it (`threads.clean_title`, `store.send`). | `components/PageRail.tsx`, `Sidebar.tsx`, `TasksPage.tsx`, `ThreadParts.tsx`, `lib/store.ts`, `hub/groove_hub/threads.py`, `app.py` |
 | KHA-77 | **Thread fixes from khalil's review.** A question's choices show their descriptions (`lib/choiceText.ts`, Cards, NeedsYouCard, Island). A thread's messages and replies no longer become the bot's preview in the bot list (hub `in_thread`, used by `_watch_replies` and `chat_send`). Threads now notify: the hub watches every finished turn (`_watch_notify`); a thread's new replies go out under "Bot · thread title" (`Notifier.nudge_thread`, `notify.thread_news`), the app's banner and web notification open the thread (`openWhenListed("profile~id")`, `?bot=&thread=`). Replying to a message inside a thread quotes it in the thread, not in the bot's chat. | `lib/choiceText.ts`, `lib/store.ts`, `components/ChatView.tsx`, `TaskThread.tsx`, `lib/island.ts`, `hub/groove_hub/app.py`, `notify.py`, tests `app/tests/kha77.test.mjs`, `hub/tests/test_kha77.py` |
 | KHA-75 | **Teammates from threads.** Hermes gives `message_agent` only in a bot's "Bot Chat" session, so a bot in a thread (session "Task: …") said it couldn't reach teammates. The hub now installs the `ghost-threads` Hermes plugin into every bot (`hub/hermes_plugins/ghost-threads`, `hub/groove_hub/thread_plugin.py`, at hub start; the gateway must restart to load a changed plugin). It wraps `tools.message_agent_tool._session_title` so a "Task: " session passes that one gate; delivery, attribution and chain rules are Hermes' own, and the teammate's answer wakes the thread it was asked from. A thread has no Hermes roster in its prompt, so `abilities.team_note` adds the exact `message_agent` target of each teammate the request names. **App:** one call to several bots (`a,b`) shows each bot's picture and name in the "Messaged" line (`targetsOf`, `finishFanOut` in `lib/chat.ts`); the "I've asked them" reply becomes a step once the answer follows (`lib/handOffs.ts`); a hand-off error the bot recovered from no longer fails the thread (`lib/tasks.ts`). **Thread bar:** back arrow, then "bot / title" left-aligned, then ⋯ (✕ removed: back and Esc close). The old back label overlapped the title because a global `.back` rule made it absolute. **Short titles:** after a thread's first message (from + on the Tasks page, or the first message of a "New task" thread, sent with `auto: true`), the hub asks Hermes' small title model (`complete(..., task="title_generation")`, `threads.SHORT_TITLE_SYSTEM`, `short_title`) for a 2-6 word name and renames the thread, unless Owner renamed it first. Older threads keep their names. Tested: "can you suggest three good podcasts…" became "Three startup podcasts for tomorrow's commute". | `hub/hermes_plugins/ghost-threads/`, `hub/groove_hub/thread_plugin.py`, `abilities.py`, `lib/chat.ts`, `lib/handOffs.ts`, `lib/tasks.ts`, `components/ThreadParts.tsx`, `styles/tasks.css`, tests `app/tests/kha75.test.mjs`, `hub/tests/test_kha75.py` |
@@ -75,6 +78,28 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
 - 9 Dec 2026, test hub on 7431: the Tasks page lists the three test bots; a task started from + reached Dana; her
   `rm` of a throwaway file showed "Waiting for your OK", Allow once ran it and the task moved to Done with her
   answer; a second one was denied and she reported she did not remove the file. Full `scripts/test.sh` passes.
+
+- 9 Dec 2026, **iPhone 18 Pro simulator** (iOS 27.2, Debug build `ai.groove.bot.test`) paired with the test hub
+  7431. Not on a real iPhone. Worked: the app opens on Threads and lists the hub's threads; a thread opens with its
+  title and bot; the start box made a thread, Dana answered and the hub renamed it; Archive moved it out of the list;
+  the right swipe on Threads opens nothing; Bots > Dana opens her main chat; one tap on the empty box shows
+  Paste | AutoFill; Paste attached a CSV, a PDF and an M4A copied in the Files app; copied text pasted as text; the
+  mic recorded and the hub's transcript landed in a thread's box. Not checked: an approval card in a thread (the
+  test Dana's terminal auto-approved `rm -rf` of a scratch folder, and changing her approval setting needs
+  khalil's OK), sending a pasted file to a bot, Delete, the Canvas page.
+
+## How to run the phone app in the simulator
+
+- `mobile/app.local.json` (gitignored) holds `{"ios":{"bundleIdentifier":"ai.groove.bot.test"}}` so the test build
+  sits beside the real app. Then `npx expo prebuild -p ios`, and `pod install` in `mobile/ios` with
+  `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` (CocoaPods fails on the default locale).
+- `xcodebuild -workspace GhostBot.xcworkspace -scheme GhostBot -configuration Debug -sdk iphonesimulator
+  -derivedDataPath build build`, install `build/Build/Products/Debug-iphonesimulator/GhostBot.app`, and run Metro
+  with `npx expo start --dev-client --port 8081` (Expo rewrites `mobile/tsconfig.json` when it starts: don't commit
+  that). Pair with `http://127.0.0.1:7431/#pair=<token>` (Settings > Paste link, or paste it in the field).
+- Files to paste: put them in the simulator's "On My iPhone" folder
+  (`…/data/Containers/Shared/AppGroup/<group.com.apple.FileProvider.LocalStorage>/File Provider Storage`), then
+  Files app > hold the file > Copy.
 
 ## Open items
 
@@ -128,4 +153,9 @@ cd ~/GhostBot-hermes1 && GROOVE_LAN_HOST=100.100.154.37 scripts/start-test-hub.s
   task waits for khalil with a card of answer boxes (`QuestionsCard.tsx`); the island shows them too.
 - **Mic in the task box (KHA-71).** The "Describe the task" box has a mic: it records, the hub transcribes, and the
   text lands in the box to send with the arrow (Esc throws a recording away).
-- Approvals, voice and the iPhone on Hermes 1.0 have not had a full test yet.
+- **Before KHA-79/81 reach a phone (ask khalil first):** they change native code, so `runtimeVersion` (0.1.4) needs a
+  bump and a new build; an OTA alone would leave old builds without the paste menu. Then check on a real iPhone.
+- Settings "Opens first" no longer matches the phone (it always opens on Threads now): decide whether to drop the row
+  or make it choose between Threads and the main bot's chat.
+- Phone: a thread's approval card and voice on a real device still need a test with khalil.
+- Approvals and the iPhone on Hermes 1.0 have not had a full test yet.

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-KINDS = ("trigger", "prompt", "agent", "llm", "condition", "approval", "output", "note")
+KINDS = ("trigger", "prompt", "asset", "agent", "llm", "condition", "approval", "output", "note")
 COL_W, ROW_H = 350, 230
 TIMEOUT = 30
 
@@ -19,11 +19,13 @@ STEP_HELP = (
     "trigger {trigger: 'manual'|'schedule', every: 'hour'|'day'|'weekdays'|'week', time: 'HH:MM', day: 'mon'..'sun'} "
     "(every workflow starts with exactly one trigger); "
     "prompt {text}: fixed text for the next step; "
+    "asset {items: one per line, a full file or folder path on this computer or an https link; note: what they are for}: "
+    "pictures, videos, files, folders or links handed to the next step (Owner can also add files from the app); "
     "agent {bot: profile name of a bot, task}: that bot does the task with its tools; "
     "llm {prompt}: one model answer with no tools; "
     "condition {rule}: a yes/no question, its links carry branch 'yes' or 'no'; "
     "approval {question}: waits for Owner's OK in the app; "
-    "output {target: 'notify'|'file'}: a notification on Owner's devices or a file in Documents/Ghost Bot/Workflows; "
+    "output {target: 'notify'|'file'}: a notification on Owner's devices, or a folder in Documents/Ghost Bot/Workflows with the result and a copy of every file the steps before made; "
     "note {text}: a sticky note that never runs. "
     "In agent tasks and llm prompts, {{input}} is replaced by what the step before passed on."
 )

@@ -5,11 +5,13 @@ job, and passes its own answer on:
 
 * trigger: starts the run (by hand or on a schedule); its answer is the run's payload, if any
 * prompt: fixed text
+* asset: files, pictures, videos, folders and links Owner attached; the next step gets each one on its own line
 * agent: a task for one bot, which works on it in its own chat like a task from a teammate
 * llm: one model answer with no tools (Hermes' tool-free inference)
 * condition: a yes/no question about the input; only the edges marked with the answer carry on
 * approval: waits for Owner to approve in the app; a decline stops what follows
-* output: a notification to Owner's devices, or a file in Documents/Ghost Bot/Workflows
+* output: a notification to Owner's devices, or a folder in Documents/Ghost Bot/Workflows with the answer and a
+  copy of every file the steps before it made
 * note: a sticky note on the board, never run
 
 Steps whose inputs are all ready run together. An edge back to an earlier step (a loop) is not followed. The engine
@@ -24,7 +26,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
-KINDS = ("trigger", "prompt", "agent", "llm", "condition", "approval", "output", "note")
+KINDS = ("trigger", "prompt", "asset", "agent", "llm", "condition", "approval", "output", "note")
 NOT_RUN = {"note"}
 MAX_NODES = 120
 MAX_EDGES = 300
@@ -40,7 +42,12 @@ class Deps:
     think: Callable[[str], Awaitable[str]]
     notify: Callable[[str, str], Awaitable[None]]
     changed: Callable[[dict], None]
-    save_file: Callable[[str, str], Awaitable[str]] | None = None
+    save_file: Callable[[str, str, list[str]], Awaitable[str]] | None = None
+    # Attachments: resolves the asset step's items ("upload:<id>", a path, a link) to
+    # [{"ref": path or link, "name", "type": image|video|audio|file|folder|link, "missing"?: True}].
+    attach: Callable[[list[str]], Awaitable[list[dict]]] | None = None
+    # The files a text names on lines of their own (how bots hand files over), as the same records.
+    files_in: Callable[[str], list[dict]] | None = None
 
 
 def _id() -> str:
@@ -217,10 +224,15 @@ class Runner:
             step["output"] = payload
         elif kind == "prompt":
             step["output"] = f.get("text", "")
+        elif kind == "asset":
+            await self._asset(f, step)
         elif kind == "agent":
             if not f.get("bot"):
                 raise ValueError("Pick a bot for this step.")
             step["output"] = await self.deps.ask_bot(f["bot"], fill(f.get("task", ""), text))
+            made = self.deps.files_in(step["output"]) if self.deps.files_in else []
+            if made:
+                step["files"] = made  # the pictures, videos and files the bot handed over, shown on its step
         elif kind == "llm":
             step["output"] = await self.deps.think(fill(f.get("prompt", ""), text))
         elif kind == "condition":
@@ -248,14 +260,33 @@ class Runner:
             self._waits.pop((run["id"], node["id"]), None)
         step.update(state="done" if approved else "declined", output=text)
 
+    async def _asset(self, f: dict, step: dict) -> None:
+        items = [line.strip() for line in str(f.get("items") or "").splitlines() if line.strip()]
+        if not items:
+            raise ValueError("Attach at least one file, folder or link.")
+        if not self.deps.attach:
+            raise ValueError("Attachments aren't available here.")
+        found = await self.deps.attach(items)
+        gone = [a["name"] for a in found if a.get("missing")]
+        if gone:
+            raise ValueError(f"Not found: {', '.join(gone)}")
+        step["files"] = found
+        lines = [f"{a['ref']}  (folder)" if a["type"] == "folder" else a["ref"] for a in found]
+        note = str(f.get("note") or "").strip()
+        step["output"] = (note + "\n\n" if note else "") + "Attached:\n" + "\n".join(lines)
+
     async def _output(self, run: dict, f: dict, step: dict, text: str) -> None:
+        files = self.deps.files_in(text) if self.deps.files_in else []
+        if files:
+            step["files"] = files
         if f.get("target") == "file":
             if not self.deps.save_file:
                 raise ValueError("Saving files isn't available here.")
             step["output"] = text
-            step["file"] = await self.deps.save_file(run["name"], text)
+            step["file"] = await self.deps.save_file(run["name"], text, [a["ref"] for a in files if a["type"] != "link"])
             return
-        await self.deps.notify(run["name"], text[:600] or "The workflow finished.")
+        extra = f"\n({len(files)} file{'s' if len(files) != 1 else ''} in the Workflows page)" if files else ""
+        await self.deps.notify(run["name"], (text[:600] or "The workflow finished.") + extra)
         step["output"] = text
 
 

@@ -11,6 +11,7 @@ import contextlib
 import json
 import logging
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -101,17 +102,114 @@ def _safe(name: str) -> str:
     return re.sub(r"[^\w\- ]+", "", name).strip()[:60] or "Workflow"
 
 
-async def save_file(name: str, text: str) -> str:
-    path = OUT_DIR / f"{_safe(name)} {datetime.now():%Y-%m-%d %H%M}.md"
-    await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
-    await asyncio.to_thread(path.write_text, text, encoding="utf-8")
-    return str(path)
+IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".bmp", ".svg"}
+VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+AUDIO = {".mp3", ".m4a", ".wav", ".aac", ".ogg", ".flac"}
+URL = re.compile(r"^https?://\S+$", re.I)
+PATH_LINE = re.compile(r"^\s*(?:[-*]\s+)?`?((?:~|/|[A-Za-z]:\\)[^`\n]*?)`?\s*$")
+MAX_COPY = 2 * 1024 ** 3  # a folder bigger than this is linked, not copied
+
+
+def _kind(path: Path) -> str:
+    if path.is_dir():
+        return "folder"
+    ext = path.suffix.lower()
+    return "image" if ext in IMAGE else "video" if ext in VIDEO else "audio" if ext in AUDIO else "file"
+
+
+def _record(path: Path, name: str | None = None) -> dict:
+    return {"ref": str(path), "name": name or path.name, "type": _kind(path), **({} if path.exists() else {"missing": True})}
+
+
+def resolve(item: str) -> dict:
+    """One attachment: an upload from the app ("upload:<id>"), a link, or a file or folder on this computer."""
+    item = item.strip()
+    if URL.match(item):
+        return {"ref": item, "name": item, "type": "link"}
+    if item.startswith("upload:"):
+        from . import store
+        row = store.upload(item.split(":", 2)[1])
+        if not row:
+            return {"ref": item, "name": item.split(":", 2)[-1], "type": "file", "missing": True}
+        return _record(Path(row["path"]), row["name"])
+    return _record(Path(item).expanduser())
+
+
+async def attach(items: list[str]) -> list[dict]:
+    return await asyncio.to_thread(lambda: [resolve(i) for i in items])
+
+
+def files_in(text: str) -> list[dict]:
+    """Files and folders a step's answer names on lines of their own, and its bare links, in order, once each."""
+    seen, out = set(), []
+    for line in text.splitlines():
+        line = line.strip()
+        if URL.match(line) and line not in seen:
+            seen.add(line)
+            out.append({"ref": line, "name": line, "type": "link"})
+            continue
+        m = PATH_LINE.match(line)
+        if not m:
+            continue
+        raw = m.group(1).strip()
+        marked = raw.endswith("(folder)")
+        path = Path(re.sub(r"\s+\(folder\)$", "", raw)).expanduser()
+        if str(path) in seen or not path.is_absolute() or not path.exists():
+            continue
+        if path.is_dir() and not (marked and _safe_folder(path)):
+            continue  # a folder only when the attachments step passed it on, and never a whole home or drive
+        seen.add(str(path))
+        out.append(_record(path))
+    return out
+
+
+def _safe_folder(path: Path) -> bool:
+    home = Path.home().resolve()
+    real = path.resolve()
+    return real != home and home in real.parents
+
+
+def _size(path: Path) -> int:
+    """Bytes, stopping early once past MAX_COPY."""
+    if not path.is_dir():
+        return path.stat().st_size
+    total = 0
+    for p in path.rglob("*"):
+        if p.is_file():
+            total += p.stat().st_size
+            if total > MAX_COPY:
+                break
+    return total
+
+
+def _write_out(name: str, text: str, files: list[str]) -> str:
+    folder = OUT_DIR / f"{_safe(name)} {datetime.now():%Y-%m-%d %H%M}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Result.md").write_text(text, encoding="utf-8")
+    for raw in files:
+        src = Path(raw)
+        try:
+            if not src.exists() or (src.is_dir() and not _safe_folder(src)) or _size(src) > MAX_COPY:
+                continue
+            dst = folder / src.name
+            if src.is_dir():
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+            else:
+                shutil.copy2(src, dst)
+        except OSError as exc:
+            log.warning("workflow output: couldn't copy %s: %s", src, exc)
+    return str(folder)
+
+
+async def save_file(name: str, text: str, files: list[str] | None = None) -> str:
+    """The answer as Result.md in a folder of its own, with a copy of each file the steps before made."""
+    return await asyncio.to_thread(_write_out, name, text, files or [])
 
 
 def _envelope(task: str) -> str:
     return (f"Message from \N{GEAR} Workflow (@workflow): {task.strip()}\n\n[Ghost Bot workflow: this is one step of "
             "a workflow Owner set up. Do it, then reply once with the result. Your reply goes on to the workflow's next "
-            "step, so put only the result in it.]")
+            "step, so put only the result in it. To pass on a file, picture or video you made, save it and write its full path on a line of its own.]")
 
 
 async def ask_bot(profile: str, task: str) -> str:
@@ -144,7 +242,7 @@ class Workflows:
     def __init__(self, send: Callable[[dict], Awaitable[None]], notify: Callable[[str, str], Awaitable[None]]) -> None:
         self._send = send
         self.runner = Runner(Deps(ask_bot=ask_bot, think=think, notify=notify, changed=self._changed,
-                                  save_file=save_file))
+                                  save_file=save_file, attach=attach, files_in=files_in))
         self.live: dict[str, dict] = {}
         self._task: asyncio.Task | None = None
 

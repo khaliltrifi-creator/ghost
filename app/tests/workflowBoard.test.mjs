@@ -75,3 +75,11 @@ test('every template starts with a trigger and its arrows point at its own steps
     for (const n of built.nodes.filter((n) => n.kind === 'agent')) assert.equal(n.fields.bot, 'dana')
   }
 })
+
+test('attachments read as names and types', () => {
+  assert.deepEqual(wf.attachLabel('upload:ab12:holiday.JPG'), { name: 'holiday.JPG', type: 'image' })
+  assert.deepEqual(wf.attachLabel('/Users/me/Movies/clip.mov'), { name: 'clip.mov', type: 'video' })
+  assert.deepEqual(wf.attachLabel('/Users/me/Projects/site'), { name: 'site', type: 'folder' })
+  assert.equal(wf.attachLabel('https://www.example.com/page/').type, 'link')
+  assert.deepEqual(wf.attachItems({ items: 'a\n\n b \n' }), ['a', 'b'])
+})

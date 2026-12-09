@@ -701,7 +701,7 @@ GROOVE_TOOLS = {"browser", "terminal", "computer_use", "cronjob", "memory", "ses
 COMPOSIO_CONFIG = {"url": "https://connect.composio.dev/mcp", "auth": "oauth"}
 NOTES_START = "<!-- groove:notes -->"
 NOTES_END = "<!-- /groove:notes -->"
-NOTES_VERSION = 60
+NOTES_VERSION = 61
 LEGACY_NOTES = re.compile(r"^## Ghost Bot operating notes\s*$.*?(?=^## |\Z)", re.S | re.M)
 MANAGED_NOTES = re.compile(re.escape(NOTES_START) + r".*?" + re.escape(NOTES_END) + r"\n?", re.S)
 
@@ -771,7 +771,8 @@ EXAMPLE_PHOTO = r"C:\path\to\sony.jpg" if os.name == "nt" else "/Users/you/Pictu
 # Only the main bot has the workflow tools for now (KHA-67, Owner 9 Dec 2026: "add that to dana white").
 WORKFLOW_NOTES = """### Workflows
 - When Owner asks for a workflow, an automation or "every day / every Monday, do X", build it as a Ghost Bot workflow with the `workflow_save` tool (find it with tool_search "workflow"), not a cron job. He sees it and edits it on the Workflows page of the app.
-- A workflow is steps joined by arrows: one trigger first (by hand, or a schedule), then prompt, agent (one of his bots does a task with its tools), llm (one model answer), condition (yes or no branch), approval (waits for his OK) and output (a notification or a file).
+- A workflow is steps joined by arrows: one trigger first (by hand, or a schedule), then prompt, asset (pictures, videos, files, folders or links for the next step), agent (one of his bots does a task with its tools), llm (one model answer), condition (yes or no branch), approval (waits for his OK) and output (a notification, or a folder with the result and every file made).
+- Use several agent steps for teamwork: each picks its own bot, and each passes its answer (and any file paths) to the next.
 - New workflows start paused. After saving, tell him its name, what it does in one line, and that he can open it in Workflows and switch it On. Offer to run it once now with `workflow_run`.
 - To change one, read it with `workflow_get` and save it again with its id. Use `workflow_list` to find his workflows.
 

@@ -1,10 +1,11 @@
 /** One step on the workflow board: its fields, its ports, Run step, and what the last run did there. */
 import { memo, type PointerEvent as ReactPointerEvent } from 'react'
-import { Bot, Check, CircleHelp, FileText, GitFork, Loader2, MessageSquareText, Play, Send, Sparkles, StickyNote, X, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Check, Paperclip, CircleHelp, FileText, GitFork, Loader2, MessageSquareText, Play, Send, Sparkles, StickyNote, X, Zap, type LucideIcon } from 'lucide-react'
+import { AttachmentFields, FilePreviews } from './AttachmentFields'
 import { DAYS, kindInfo, NODE_W, triggerWords, type Branch, type NodeKind, type RunStep, type WfNode } from '../../lib/workflows'
 
 const ICONS: Record<NodeKind, LucideIcon> = {
-  trigger: Zap, prompt: MessageSquareText, agent: Bot, llm: Sparkles, condition: GitFork, approval: CircleHelp,
+  trigger: Zap, prompt: MessageSquareText, asset: Paperclip, agent: Bot, llm: Sparkles, condition: GitFork, approval: CircleHelp,
   output: Send, note: StickyNote,
 }
 
@@ -66,6 +67,7 @@ function Fields(props: CardProps) {
     case 'trigger': return <TriggerFields node={node} onField={onField} />
     case 'prompt': case 'note': return <Text node={node} name="text" onField={onField} rows={node.kind === 'note' ? 4 : 3}
       placeholder={node.kind === 'note' ? 'A note for yourself' : 'Text for the next step'} />
+    case 'asset': return <AttachmentFields node={node} onField={onField} />
     case 'agent': return <>
       <Field label="Bot"><Select node={node} name="bot" onField={onField} options={[['', 'Pick a bot'], ...bots.map((b): [string, string] => [b.profile, b.name])]} /></Field>
       <Text node={node} name="task" onField={onField} placeholder="The task. {{input}} is what the step before passes on." />
@@ -77,7 +79,7 @@ function Fields(props: CardProps) {
     </>
     case 'approval': return <Text node={node} name="question" onField={onField} rows={2} placeholder="What to ask you" />
     case 'output': return <Field label="Send to"><Select node={node} name="target" onField={onField}
-      options={[['notify', 'Notification on your devices'], ['file', 'A file in Documents › Ghost Bot']]} /></Field>
+      options={[['notify', 'Notification on your devices'], ['file', 'A folder in Documents › Ghost Bot, with the files']]} /></Field>
   }
 }
 
@@ -98,8 +100,9 @@ function StepResult({ node, step, onAnswer }: { node: WfNode; step: RunStep; onA
           <button className="pill-btn nodrag" onClick={() => onAnswer(node.id, false)}>Decline</button></div>
       </div>}
       {step.error && <p className="wf-error">{step.error}</p>}
-      {step.file && <p className="wf-file"><FileText size={12} /> {step.file.split(/[\\/]/).pop()}</p>}
-      {step.output && step.state === 'done' && node.kind !== 'trigger' && <p className="wf-output">{step.output}</p>}
+      {step.file && <p className="wf-file" title={step.file}><FileText size={12} /> Saved in {step.file.split(/[\\/]/).pop()}</p>}
+      {step.files && step.files.length > 0 && <FilePreviews files={step.files} />}
+      {step.output && step.state === 'done' && node.kind !== 'trigger' && node.kind !== 'asset' && <p className="wf-output">{step.output}</p>}
     </div>
   )
 }

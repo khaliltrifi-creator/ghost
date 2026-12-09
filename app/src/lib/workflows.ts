@@ -5,17 +5,20 @@
  * the step catalog, the templates and the board's geometry. No React in here.
  */
 
-export type NodeKind = 'trigger' | 'prompt' | 'agent' | 'llm' | 'condition' | 'approval' | 'output' | 'note'
+export type NodeKind = 'trigger' | 'prompt' | 'asset' | 'agent' | 'llm' | 'condition' | 'approval' | 'output' | 'note'
 export type Branch = 'yes' | 'no'
 
 export interface WfNode { id: string; kind: NodeKind; x: number; y: number; fields: Record<string, string> }
 export interface WfEdge { id: string; from: string; to: string; branch?: Branch }
 export interface Workflow { id: string; name: string; active: boolean; nodes: WfNode[]; edges: WfEdge[]; updated?: number }
 
+export type AttachType = 'image' | 'video' | 'audio' | 'file' | 'folder' | 'link'
+export interface Attachment { ref: string; name: string; type: AttachType; missing?: boolean }
+
 export type StepState = 'running' | 'waiting' | 'done' | 'failed' | 'declined' | 'skipped'
 export interface RunStep {
   state: StepState; output?: string; error?: string; branch?: Branch; reason?: string; question?: string; file?: string
-  started?: number; finished?: number
+  started?: number; finished?: number; files?: Attachment[]
 }
 export interface WfRun {
   id: string; workflow: string; name: string; reason: string; state: 'running' | 'done' | 'failed' | 'declined' | 'stopped'
@@ -30,6 +33,8 @@ export const KINDS: readonly KindInfo[] = [
   { kind: 'trigger', label: 'Trigger', group: 'Inputs', hint: 'Starts the workflow, by hand or on a schedule',
     fields: { trigger: 'manual', every: 'day', time: '08:00', day: 'mon' }, ins: false, outs: true },
   { kind: 'prompt', label: 'Prompt', group: 'Inputs', hint: 'Fixed text passed to the next step', fields: { text: '' }, ins: true, outs: true },
+  { kind: 'asset', label: 'Attachments', group: 'Inputs', hint: 'Pictures, videos, files, folders or links for the next step',
+    fields: { items: '', note: '' }, ins: true, outs: true },
   { kind: 'agent', label: 'Agent', group: 'Steps', hint: 'One of your bots does a task with its tools',
     fields: { bot: '', task: '{{input}}' }, ins: true, outs: true },
   { kind: 'llm', label: 'LLM', group: 'Steps', hint: 'One model answer, no tools', fields: { prompt: 'Summarize this in 5 lines.' }, ins: true, outs: true },
@@ -209,3 +214,19 @@ export const TEMPLATES: readonly Template[] = [
     { kind: 'output', fields: { target: 'notify' } }]) },
   { name: 'Blank canvas', blurb: '', build: () => blank() },
 ]
+
+/** The attachments step keeps one item per line: "upload:<id>:<name>" for a file sent from the app, a link, or a path. */
+export function attachItems(f: Record<string, string>): string[] {
+  return (f.items ?? '').split('\n').map((x) => x.trim()).filter(Boolean)
+}
+
+export function attachLabel(item: string): { name: string; type: AttachType } {
+  if (/^https?:\/\//i.test(item)) {
+    try { return { name: new URL(item).hostname.replace(/^www\./, '') + new URL(item).pathname.replace(/\/$/, ''), type: 'link' } } catch { return { name: item, type: 'link' } }
+  }
+  const name = item.startsWith('upload:') ? item.split(':').slice(2).join(':') : item.split(/[\\/]/).filter(Boolean).pop() ?? item
+  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : ''
+  const type: AttachType = /^(png|jpe?g|gif|webp|heic|bmp|svg)$/.test(ext) ? 'image' : /^(mp4|mov|m4v|webm|mkv|avi)$/.test(ext) ? 'video'
+    : /^(mp3|m4a|wav|aac|ogg|flac)$/.test(ext) ? 'audio' : ext ? 'file' : 'folder'
+  return { name, type }
+}

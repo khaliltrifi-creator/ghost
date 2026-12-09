@@ -120,3 +120,21 @@
 .wf-add-item:hover, .wf-add-item:focus-visible { background: var(--surface-hover); }
 .wf-add-item b { font-size: 13px; font-weight: 500; }
 .wf-add-item small { color: var(--text-3); font-size: 11.5px; }
+
+/* Attachments step and file previews (KHA-68) */
+.kind-asset { --wf-c: #d07ad9; }
+.wf-attach { display: grid; gap: 8px; border-radius: 8px; }
+.wf-attach.over { outline: 2px dashed var(--action-blue); outline-offset: 3px; }
+.wf-attach-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 150px; overflow: auto; }
+.wf-attach-list li { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; border-radius: 7px; background: var(--bg); color: var(--text-2); }
+.wf-attach-list li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-attach-x { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: var(--text-3); }
+.wf-attach-x:hover { background: var(--surface-hover); color: var(--text); }
+.wf-attach-row { display: flex; gap: 6px; }
+.wf-attach-row .pill-btn { height: 28px; padding: 0 10px; font-size: 12px; gap: 6px; }
+.wf-files { display: grid; gap: 6px; }
+.wf-media { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.wf-media img, .wf-media video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: var(--surface-2); display: block; }
+.wf-chip-file { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px; border-radius: 6px;
+  background: var(--surface-2); color: var(--text-2); font-size: 11.5px; text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+a.wf-chip-file:hover { color: var(--text); background: var(--surface-2-hover); }

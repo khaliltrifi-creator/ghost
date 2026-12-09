@@ -189,3 +189,50 @@ def test_saving_keeps_workflows_and_turning_one_on_does_not_fire_a_past_slot(mon
     hub._tick(datetime(2026, 12, 9, 9, 1).timestamp())
     assert started == [(wf["id"], "schedule")]
     assert workflows.delete(wf["id"]) and workflows.listing()["workflows"] == []
+
+
+def test_attachments_step_passes_each_item_on_its_own_line(tmp_path):
+    from groove_hub import workflows
+    pic = tmp_path / "cat.png"
+    pic.write_bytes(b"x")
+    found = workflows.resolve(str(pic)), workflows.resolve("https://example.com/a"), workflows.resolve(str(tmp_path / "gone.txt"))
+    assert [f["type"] for f in found] == ["image", "link", "file"]
+    assert found[2].get("missing") and not found[0].get("missing")
+
+    calls = {}
+
+    async def attach(items):
+        return [workflows.resolve(i) for i in items]
+
+    async def bot(profile, task):
+        calls["task"] = task
+        return f"Done.\n{pic}"
+
+    async def nothing(*a):
+        return None
+
+    saved = {}
+
+    async def save(name, text, files):
+        saved["files"] = files
+        return str(tmp_path / "out")
+
+    deps = engine.Deps(ask_bot=bot, think=nothing, notify=nothing, changed=lambda r: None, save_file=save,
+                attach=attach, files_in=workflows.files_in)
+    wf = {"id": "w", "name": "pics", "nodes": [
+        {"id": "a", "kind": "asset", "x": 0, "y": 0, "fields": {"items": f"{pic}\nhttps://example.com/a"}},
+        {"id": "b", "kind": "agent", "x": 1, "y": 0, "fields": {"bot": "dana", "task": "Look: {{input}}"}},
+        {"id": "o", "kind": "output", "x": 2, "y": 0, "fields": {"target": "file"}}],
+        "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "o"}]}
+    run = asyncio.run(engine.Runner(deps).run(engine.clean(wf)))
+    assert run["state"] == "done", run
+    assert str(pic) in calls["task"] and "https://example.com/a" in calls["task"]
+    assert saved["files"] == [str(pic)]
+    assert run["steps"]["o"]["files"][0]["type"] == "image"
+
+
+def test_output_never_copies_a_whole_home_folder(tmp_path):
+    from pathlib import Path
+    from groove_hub import workflows
+    assert workflows.files_in(f"{Path.home()}  (folder)") == []
+    assert workflows.files_in("/\n/Users") == []

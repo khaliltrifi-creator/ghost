@@ -1,5 +1,5 @@
 name: ghost-workflows
-version: 0.1.0
+version: 0.2.0
 description: "Lets the bot make, change, list and run Ghost Bot workflows (the Workflows page in the app)."
 author: Ghost Bot
 provides_tools:
